@@ -1,0 +1,22 @@
+{
+  "name": "parlons",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node tools/check.mjs",
+    "standalone": "node tools/standalone.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@fontsource-variable/onest": "^5.3.2",
+    "@tabler/icons": "^3.61.0",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "sharp": "^0.35.6"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}

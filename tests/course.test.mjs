@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync as read } from "node:fs";
+const code = ["plan", "course", "texts", "engine"]
+  .map((x) => read("public/" + x + ".js", "utf8"))
+  .join("\n");
+const {
+  lessons,
+  baseWords,
+  reading,
+  fresh,
+  progress,
+  grade,
+  validate,
+  resources,
+  normalize,
+  today,
+  cursor,
+  parts,
+  lessonDate,
+} = Function(
+  code +
+    ";return {lessons,baseWords,reading,fresh,progress,grade,validate,resources,normalize,today,cursor,parts,lessonDate}",
+)();
+test("52 weeks of lessons, activities, examples and dictionary", () => {
+  assert.equal(lessons.length, 52);
+  assert.equal(reading.length, 52);
+  assert.equal(new Set(baseWords.map((w) => w.id)).size, baseWords.length);
+  lessons.forEach((l, i) => {
+    assert(l.rule.length > 60);
+    assert(l.words.length >= 14);
+    for (const x of l.words) assert(x.fr && x.ru);
+    for (const e of l.examples)
+      assert.equal(e.hole.replace("___", e.answer), e.fr);
+    for (const r of l.refs) assert(resources[r][1].startsWith("https:"));
+    assert.equal(reading[i].length, 4);
+  });
+});
+test("actual vs target and overdue", () => {
+  const s = fresh(),
+    d = s.start;
+  assert(validate(s));
+  assert.equal(cursor(s), 1);
+  assert.equal(progress(s, d).status, 1);
+  assert.equal(progress(s, d + 4).status, 2);
+  assert.equal(progress(s, d + 10).status, 3);
+  assert.equal(progress(s, d + 7).expected, 6);
+  assert.equal(lessonDate(s, 6), d + 7);
+  assert.equal(progress(s, d + 364).status, 3);
+  for (let i = 4; i < 8; i++) s.done[i] = d;
+  assert.equal(progress(s, d).status, 0);
+  for (let i = 8; i < 1248; i++) s.done[i] = d;
+  assert.equal(progress(s, d).status, 4);
+  assert.equal(parts(s, 311), 4);
+});
+test("repetition ignores same-day repeats, retries mistakes", () => {
+  const s = fresh();
+  grade(s, "0-1", true, 1);
+  grade(s, "0-1", true, 1);
+  assert.equal(s.reviews["0-1"].level, 1);
+  grade(s, "0-1", true, 2);
+  assert.equal(s.reviews["0-1"].due, 5);
+  grade(s, "0-1", false, 2);
+  assert.equal(s.reviews["0-1"].due, 2);
+  assert(validate(s));
+  s.custom = [{ fr: 55 }];
+  assert(!validate(s));
+  assert.equal(normalize("  ÇA va ? "), "ça va");
+});

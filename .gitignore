@@ -1,0 +1,12 @@
+node_modules/
+.pnpm-store/
+.env*
+tmp/
+*.zip
+test-results/
+playwright-report/
+Parlons.html
+Francais-B2.html
+Francais-01.apkg
+Lecon-01.*
+Audio-FR/
