@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
 const validate = new Script(
@@ -27,8 +27,25 @@ async function getPool() {
 }
 const schema =
   "CREATE TABLE IF NOT EXISTS parlons_progress (id int PRIMARY KEY CHECK(id=1), revision int NOT NULL, payload jsonb NOT NULL, changed timestamptz NOT NULL DEFAULT now())";
-export function syncHandler({ secret = process.env.SYNC_KEY, db } = {}) {
-  let init;
+function matches(actual, expected) {
+  const a = Buffer.from(actual),
+    b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+export function syncHandler({
+  secret = process.env.SYNC_KEY,
+  db,
+  now = Date.now,
+} = {}) {
+  let init, pending;
+  // A secondary device can sync but cannot issue new pairing codes.
+  // Rotating the main key revokes access on both devices.
+  const paired =
+    secret &&
+    "paired." +
+      createHmac("sha256", secret)
+        .update("parlons/device-sync/v1")
+        .digest("base64url");
   return async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -38,12 +55,27 @@ export function syncHandler({ secret = process.env.SYNC_KEY, db } = {}) {
     };
     if (!secret || secret.length < 24 || (!db && !process.env.DATABASE_URL))
       return reply(503, { error: "unconfigured" });
-    const actual = Buffer.from(req.headers.authorization || ""),
-      expected = Buffer.from("Bearer " + secret);
-    if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
-      return reply(401);
-    if (!["GET", "PUT"].includes(req.method)) return reply(405);
     if (req.headers["sec-fetch-site"] === "cross-site") return reply(403);
+    const auth = req.headers.authorization || "";
+    const owner = matches(auth, "Bearer " + secret);
+    if (req.url === "/api/pair") {
+      if (req.method !== "POST") return reply(405);
+      if (owner) {
+        const code = String(randomInt(1e10)).padStart(10, "0");
+        pending = { code, expires: now() + 300000, attempts: 5 };
+        return reply(200, { code });
+      }
+      if (!pending || now() >= pending.expires || !/^Pair \d{10}$/.test(auth))
+        return reply(401);
+      if (!matches(auth, "Pair " + pending.code)) {
+        if (--pending.attempts <= 0) pending = null;
+        return reply(401);
+      }
+      pending = null;
+      return reply(200, { token: paired });
+    }
+    if (!owner && !matches(auth, "Bearer " + paired)) return reply(401);
+    if (!["GET", "PUT"].includes(req.method)) return reply(405);
     try {
       const client = db || (await getPool());
       init ??= client.query(schema).catch((e) => {

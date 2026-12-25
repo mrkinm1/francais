@@ -100,6 +100,14 @@ function loadSync() {
   } catch {}
 }
 loadSync();
+let pairingCode = "",
+  codeTimeout;
+function forgetCode() {
+  clearTimeout(codeTimeout);
+  pairingCode = "";
+  if ($("#pairCode")) $("#pairCode").remove();
+}
+modal.addEventListener("close", forgetCode);
 function syncUI() {
   const last = syncTime
     ? new Date(syncTime).toLocaleString("ru-RU", {
@@ -111,10 +119,17 @@ function syncUI() {
     !syncPage
       ? '<p class="note">Открой сайт по HTTPS на обоих устройствах. В локальном файле доступен только перенос через резервную копию.</p>'
       : syncToken
-        ? `<p class="note">Подключено · ${last}. Изменения хранятся на устройстве до передачи в базу.</p><div class="line wrap">${action("syncNow", "Обновить", "refresh", "secondary")}${action("disconnect", "Отключить", "", "link")}</div>`
-        : `<p class="note">Чтобы продолжить на iPhone или ПК, введи один и тот же личный код из Render → Environment → SYNC_KEY на обоих устройствах. Вводи его только на своём сайте. Прогресс и тексты будут храниться в твоей базе. Код останется в этом браузере.</p>
- <label>Код синхронизации<input id="syncSecret" type="password" placeholder="SYNC_KEY" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
- ${action("connect", "Подключить", "refresh", "secondary")}`
+        ? `<p class="note">Подключено · ${last}. ${equal(baseline, state) ? "Прогресс сохранён." : "Есть изменения для отправки."}</p>
+ <div class="line wrap">${action("syncNow", "Обновить", "refresh", "secondary")}${action("disconnect", "Отключить", "", "link")}</div>
+ ${syncToken.startsWith("paired.") ? "" : action("pair", "Код для телефона", "", "link")}
+ ${pairingCode ? `<div class="advice" id="pairCode" role="status"><strong>${pairingCode.slice(0, 5)} ${pairingCode.slice(5)}</strong><p>На телефоне открой этот сайт → Настройки → Синхронизация. Введи эти цифры один раз в течение 5 минут. Никому их не сообщай.</p></div>` : ""}`
+        : `<p class="note">Пока прогресс только на этом устройстве. После подключения уроки, словарь и тексты будут сохраняться в твоей базе.</p>
+ <label>Код с компьютера<input id="deviceCode" type="text" inputmode="numeric" placeholder="10 цифр" autocomplete="one-time-code" maxlength="11"></label>
+ ${action("join", "Подключить по коду", "refresh", "secondary")}
+ <details ${matchMedia("(min-width: 720px)").matches ? "open" : ""}><summary>Первое устройство · вход с ключом Render</summary>
+ <p class="note">Скопируй SYNC_KEY из Render → Environment. Вводи его только на своём сайте. Ключ сохранится в этом браузере. Затем нажми «Код для телефона».</p>
+ <label>Личный ключ<input id="syncSecret" type="password" placeholder="SYNC_KEY" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+ ${action("connect", "Подключить", "refresh", "secondary")}</details>`
   }
  <p id="syncStatus" role="status" class="note">${esc(statusText)}</p>`;
 }
@@ -155,7 +170,7 @@ async function requestSync(token, patch) {
     throw Error("Некорректная копия на сервере. Локальные данные сохранены.");
   return result;
 }
-function remember(token, v, payload, localBefore) {
+function remember(token, v, payload, localBefore, first) {
   if (!validate(payload)) throw Error("Проверка прогресса не пройдена.");
   const current = equal(state, localBefore)
     ? payload
@@ -255,7 +270,7 @@ async function syncNow(manual = false, token = syncToken) {
         rev = result.revision;
       }
       if (cancelSync.signal.aborted) return;
-      remember(token, rev, out, localBefore);
+      remember(token, rev, out, localBefore, first);
       message("Синхронизировано", true);
       if (manual) toast("Прогресс синхронизирован");
       return;
@@ -275,9 +290,58 @@ async function syncNow(manual = false, token = syncToken) {
 }
 function connectSync() {
   const token = $("#syncSecret").value.trim();
+  if (/^postgres(ql)?:/i.test(token))
+    return message("Это адрес базы. Скопируй только SYNC_KEY из Render.");
   if (!/^[\x21-\x7e]{24,256}$/.test(token))
     return message("Вставь полный код SYNC_KEY, минимум 24 символа.");
   syncNow(true, token);
+}
+async function pairDevice(issue, btn) {
+  const code = issue ? "" : $("#deviceCode").value.replace(/\s/g, "");
+  if (!issue && !/^\d{10}$/.test(code))
+    return message("Введи 10 цифр из настроек на компьютере.");
+  if (!storageOK || !navigator.onLine)
+    return message(
+      "Для подключения нужны интернет и доступ к хранилищу браузера.",
+    );
+  const token = syncToken;
+  const box = $("#syncbox");
+  btn.disabled = true;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 85000);
+  message(issue ? "Создаю код…" : "Проверяю код…");
+  try {
+    const res = await fetch("/api/pair", {
+      method: "POST",
+      headers: { Authorization: issue ? "Bearer " + token : "Pair " + code },
+      redirect: "error",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (box !== $("#syncbox") || !modal.open || syncToken !== token) return;
+    if (res.status === 401)
+      return message(
+        issue
+          ? "Проверь ключ Render."
+          : "Код не подошёл или истёк. Запроси новый на компьютере.",
+      );
+    if (!res.ok) throw Error();
+    const data = await res.json();
+    if (issue && /^\d{10}$/.test(data.code)) {
+      forgetCode();
+      pairingCode = data.code;
+      codeTimeout = setTimeout(forgetCode, 300000);
+      message("", true);
+      $("#pairCode")?.scrollIntoView({ block: "nearest" });
+    } else if (!issue && /^paired\.[\w-]{43}$/.test(data.token)) {
+      await syncNow(true, data.token);
+    } else throw Error();
+  } catch {
+    message("Не удалось подключиться. Проверь интернет и настройки сервера.");
+  } finally {
+    clearTimeout(timeout);
+    btn.disabled = false;
+  }
 }
 function disconnectSync() {
   if (
@@ -288,6 +352,7 @@ function disconnectSync() {
     return;
   cancelSync?.abort();
   clearTimeout(syncTimer);
+  forgetCode();
   localStorage.removeItem(syncId);
   syncToken = "";
   baseline = null;
@@ -298,10 +363,13 @@ window.addEventListener("online", () => syncNow());
 window.addEventListener("storage", (e) => {
   if (e.key === syncId) {
     if (!e.newValue) {
+      cancelSync?.abort();
+      forgetCode();
       syncToken = "";
       baseline = null;
-      revision = 0;
+      revision = syncTime = 0;
     } else loadSync();
+    message("", true);
   }
 });
 document.addEventListener("visibilitychange", () => {

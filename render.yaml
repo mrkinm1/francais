@@ -3,6 +3,7 @@ services:
     name: parlons-francais
     runtime: node
     plan: free
+    region: frankfurt
     buildCommand: npm install --omit=dev --ignore-scripts && node tools/check.mjs
     startCommand: node server.mjs
     healthCheckPath: /health

@@ -614,6 +614,7 @@ async function recordVoice() {
 function actions(key, a, b, btn) {
   if (key === "syncView") $("#syncbox").scrollIntoView({ block: "center" });
   if (key === "connect") connectSync();
+  if (key === "pair" || key === "join") pairDevice(key === "pair", btn);
   if (key === "disconnect") disconnectSync();
   if (key === "syncNow") syncNow(true);
   if (key === "record") recordVoice();
@@ -824,6 +825,7 @@ document.addEventListener("change", async (e) => {
         localStorage.setItem(key, JSON.stringify(s));
         state = s;
         storageOK = true;
+        queueSync();
         week = wNow();
         modal.close();
         toast("Копия загружена");

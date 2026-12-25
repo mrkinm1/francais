@@ -32,7 +32,8 @@ export function createApp(options) {
       res.writeHead(200);
       return res.end("OK");
     }
-    if (req.url === "/api/progress") return sync(req, res);
+    if (req.url === "/api/progress" || req.url === "/api/pair")
+      return sync(req, res);
     try {
       const name =
         new URL(req.url, "http://localhost").pathname.slice(1) || "index.html";

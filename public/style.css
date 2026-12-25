@@ -913,6 +913,11 @@ dialog.wide {
 .inner textarea {
   font-size: 16px;
 }
+#pairCode strong {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .1em;
+}
 .advice {
   background: var(--soft);
   padding: 16px;

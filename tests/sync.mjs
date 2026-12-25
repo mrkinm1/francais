@@ -6,7 +6,8 @@ process.env.PORT = "4192";
 const { default: unused, createApp } = await import("../server.mjs");
 const db = new PGlite(),
   secret = randomBytes(32).toString("base64");
-const server = createApp({ db, secret });
+let clock = Date.now();
+const server = createApp({ db, secret, now: () => clock });
 await new Promise((r) => server.listen(4193, "127.0.0.1", r));
 const url = "http://127.0.0.1:4193/";
 const browser = await chromium.launch({
@@ -19,6 +20,28 @@ const browser = await chromium.launch({
 try {
   await db.waitReady;
   assert.equal((await fetch(url + "api/progress")).status, 401);
+  const pair = (authorization) =>
+    fetch(url + "api/pair", {
+      method: "POST",
+      headers: { authorization },
+    });
+  const issue = async () => {
+    const r = await pair("Bearer " + secret);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("cache-control"), /no-store/);
+    const { code } = await r.json();
+    assert.match(code, /^\d{10}$/);
+    return code;
+  };
+  assert.equal((await pair("Bearer invalid")).status, 401);
+  const expired = await issue();
+  clock += 300001;
+  assert.equal((await pair("Pair " + expired)).status, 401);
+  const spent = await issue();
+  const wrong = spent === "0000000000" ? "1111111111" : "0000000000";
+  for (let i = 0; i < 5; i++)
+    assert.equal((await pair("Pair " + wrong)).status, 401);
+  assert.equal((await pair("Pair " + spent)).status, 401);
   const invalid = await fetch(url + "api/progress", {
     method: "PUT",
     body: "{}",
@@ -34,6 +57,7 @@ try {
       viewport: { width: 390, height: 844 },
     });
   const errors = [];
+  let code;
   for (const p of [pc, phone]) {
     p.setDefaultTimeout(5000);
     p.on("pageerror", (err) => {
@@ -44,19 +68,44 @@ try {
     await p.waitForFunction(() => navigator.serviceWorker.controller);
     if (p === pc)
       await p.evaluate(() => {
+        state.hours = 12;
         state.done[4] = today();
         state.marks = ["0-3"];
         log().seconds = 240;
         save();
       });
     await p.click('[data-action="settings"]:visible');
-    await p.fill("#syncSecret", secret);
-    await p.click("[data-action=connect]");
+    await p.click("[data-action=syncView]");
+    if (p === pc) {
+      await p.fill("#syncSecret", secret);
+      await p.click("[data-action=connect]");
+    } else {
+      await p.fill("#deviceCode", code);
+      await p.click("[data-action=join]");
+    }
     await p.waitForFunction(() => !!syncToken && !busy);
+    assert.equal(await p.textContent("#syncStatus"), "Синхронизировано");
+    assert.equal(await p.inputValue("#prefs input[name=hours]"), "12");
+    if (p === pc) {
+      await p.click("[data-action=pair]");
+      code = (await p.locator("#pairCode strong").textContent()).replace(
+        " ",
+        "",
+      );
+      assert.match(code, /^\d{10}$/);
+    } else {
+      assert.equal((await pair("Pair " + code)).status, 401);
+      const deviceToken = await p.evaluate(() => syncToken);
+      assert.notEqual(deviceToken, secret);
+      assert.equal((await pair("Bearer " + deviceToken)).status, 401);
+      assert.equal(await p.locator("[data-action=pair]").count(), 0);
+    }
     await p.click("[data-action=close]");
     await p.waitForFunction(() => !modal.open);
   }
   assert.equal(await phone.evaluate(() => seconds(today())), 240);
+  await phone.reload();
+  await phone.waitForFunction(() => statusText === "Синхронизировано");
   assert.equal(await phone.evaluate(() => parts(state, 1)), 1);
   await phone.context().setOffline(true);
   await phone.evaluate(() => {

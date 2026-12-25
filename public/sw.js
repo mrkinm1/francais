@@ -1,4 +1,4 @@
-const CACHE='parlons-a904514365cdc4';
+const CACHE='parlons-6ace591e556216';
 const files = [
   "./",
   "./index.html",
