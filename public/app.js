@@ -19,8 +19,11 @@ const meter = (v, max) =>
 const tag = (i, label) => `<span class="tag t${i}">${label}</span>`;
 const tile = (icon, color) =>
   `<span class="tile ${color}">${ico(icon, 23)}</span>`;
-const sound = (t, slow = false) =>
-  `<button class="icon audio" aria-label="${slow ? "Медленно" : "Послушать"} · ${esc(t)}" data-say="${esc(t)}" data-slow="${slow}">${slow ? "0,7×" : ico("volume", 20)}</button>`;
+const isRecording = (t) => recordings.has(normalize(t));
+const sound = (t, slow = false, hint = t) => {
+  const label = isRecording(t) ? "Запись диктора" : "Синтез речи";
+  return `<button type="button" class="icon audio ${isRecording(t) ? "real" : ""}" title="${label}" aria-label="${slow ? "Медленно" : label} · ${esc(hint)}" data-say="${esc(t)}" data-slow="${slow}">${slow ? "0,7×" : ico("volume", 20)}</button>`;
+};
 let toastTimer;
 function toast(text) {
   const t = $("#toast");
@@ -115,65 +118,38 @@ let page = "home",
   pop = null,
   activeAudio,
   utterance;
-const wordsOf = (i) => {
-  const arr = lessons[Math.floor(i / 6)].words;
-  if (i < 6)
-    return [
-      arr.slice(0, 7),
-      arr.slice(7, 16),
-      arr.slice(16),
-      [...arr.slice(15, 18), ...arr.slice(2, 5)],
-      arr.slice(0, 7),
-      arr,
-    ][i];
-  const d = i % 6;
-  return d === 0
-    ? arr.slice(0, 6)
-    : d === 1
-      ? arr.slice(6, 12)
-      : d === 2
-        ? arr.slice(8)
-        : d === 3
-          ? arr.filter((_, k) => k % 2)
-          : d === 4
-            ? arr.filter((_, k) => !(k % 2))
-            : arr;
-};
 const taskTitles = (i) => [
   [
-    i % 6 === 5
-      ? "Контрольная недели"
-      : i === 1
-        ? "Местоимения и глагол être"
-        : phases[i % 6] + " · " + lessonTitle(i),
-    i % 6 === 5 ? "Тест" : "Урок",
+    assignment(i).grammar,
+    i % 6 === 5 ? "Тест" : "Объяснение и тренировка",
     "book",
     "mint",
   ],
   [
     i % 6 === 5
-      ? "Словарь недели"
-      : i % 6 < 2
-        ? "Новые слова"
-        : "Повторение слов",
-    sessionWords(i).length +
+      ? "Повторение недели"
+      : i % 6 >= 3
+        ? "Вспомним слова"
+        : "Слова и фразы",
+    (i % 6 === 5 ? 10 : sessionWords(i).length) +
       " " +
-      plural(sessionWords(i).length, ["карточка", "карточки", "карточек"]),
+      plural(i % 6 === 5 ? 10 : sessionWords(i).length, [
+        "карточка",
+        "карточки",
+        "карточек",
+      ]),
     "cards",
     "sand",
   ],
   ["Понимание на слух", "Аудирование", "headphones", "lilac"],
   [
-    [
-      "Короткий рассказ",
-      "Применяем правило",
-      "Пересказ вслух",
-      "Письменное задание",
-      "Разговорная практика",
-      "Задание недели",
-    ][i % 6],
-    ["Речь", "Закрепление", "Речь", "Письмо", "Диалог", "Самопроверка"][i % 6],
-    i % 6 === 3 ? "writing" : "messages",
+    i === 0
+      ? "Знакомство по ролям"
+      : i % 6 === 5
+        ? "Задание недели"
+        : "Твоя очередь",
+    "Речь и письмо",
+    "messages",
     "sky",
   ],
 ];
@@ -182,7 +158,7 @@ const duration = (i, j) =>
     ((i % 6 === 5 ? [40, 30, 30, 60] : [25, 20, 25, 30])[j] * state.hours) / 11,
   );
 function currentPart(i) {
-  return range(4).find((j) => state.done[i * 4 + j] == null) ?? 0;
+  return route.find((j) => state.done[i * 4 + j] == null) ?? route[0];
 }
 function shell() {
   const cur = wNow(),
@@ -201,8 +177,10 @@ function pageTop(title, sub) {
   return `<header class="between"><div><h1>${title}</h1><p>${sub}</p></div><div class="tools">${action("go:stats", ico("flame", 21) + days(st), "", "streak")}${iconBtn("theme", state.theme === "dark" ? "sun" : "moon", "Сменить тему", "theme")}${iconBtn("settings", "settings", "Настройки", "gear")}</div></header>`;
 }
 function taskList(i) {
-  return taskTitles(i)
-    .map(([title, type, icon, color], j) => {
+  const list = taskTitles(i);
+  return route
+    .map((j) => {
+      const [title, type, icon, color] = list[j];
       const done = state.done[i * 4 + j] != null;
       return `<button class="row task ${done ? "checked" : ""}" data-action="task:${i}:${j}">${tile(done ? "check" : icon, done ? "mint" : color)}<span class="grow"><b>${title}</b><small>${type} <span class="dot">·</span> ${duration(i, j)} мин</small></span>${done ? ico("circle-check") : ico("chevron-right", 19)}</button>`;
     })
@@ -226,9 +204,8 @@ function activity() {
 function headerPace(p) {
   return `<div class="pace p${p.status}">${ico(["trending-up", "trending-up", "trending-down", "bolt", "trophy"][p.status], 18)}${p.label}</div>`;
 }
-function dailyPhrase(w) {
-  const l = lessons[w];
-  const set = l.words.slice(-2).reverse().concat(l.words.slice(0, 5));
+function dailyPhrase() {
+  const set = sessionWords(lNow());
   return set[Math.max(0, today() - state.start) % set.length];
 }
 function dashboard() {
@@ -237,7 +214,7 @@ function dashboard() {
     j = currentPart(i),
     p = progress(state),
     done = parts(state, i),
-    dayWord = dailyPhrase(w);
+    dayWord = dailyPhrase();
   const dt = dateText(today(), {
     weekday: "long",
     month: "long",
@@ -252,7 +229,7 @@ function dashboard() {
         (w + 1) +
         " из 52",
     ) +
-    `<section class="hero"><div class="heroInfo"><div class="meta"><span class="level">${levelFor(w)}</span> Неделя ${w + 1} <span>·</span> Урок ${i + 1}</div>
+    `${state.introduction ? `<div class="advice between wrap restart"><span>Первое знакомство было зачтено в чате. Теперь есть разбор вопросов.</span>${action("intro", state.introStep ? "Продолжить знакомство · шаг " + (1 + state.introStep) : "Пройти с начала", "arrow-right", "link")}</div>` : ""}<section class="hero"><div class="heroInfo"><div class="meta"><span class="level">${levelFor(w)}</span> Неделя ${w + 1} <span>·</span> Урок ${i + 1}</div>
  <h2>${p.status === 4 ? "Программа пройдена" : lessonTitle(i)}</h2><p>${p.status === 4 ? "Проверь себя на пробном экзамене" : lessonSub(i)}</p>
  <div class="heroFoot">${p.status === 4 ? action("exam", "К экзаменам", "arrow-right") : action("task:" + i + ":" + j, done ? "Продолжить" : "Начать урок", "arrow-right")}<span>${ico("clock", 18)} ${duration(i, j)} мин</span></div></div></section>
  <div class="columns"><div>
@@ -343,13 +320,7 @@ function say(t, slow, btn) {
   stopAudio();
   btn?.classList.add("playing");
   const clear = () => btn?.classList.remove("playing");
-  const file = {
-    bonjour: "bonjour",
-    salut: "salut",
-    "je m'appelle": "appelle",
-    "ça va": "cava",
-    toi: "toi",
-  }[normalize(t)];
+  const file = recordings.get(normalize(t))?.[0];
   const fail = () => {
     clear();
     toast(
@@ -364,10 +335,8 @@ function say(t, slow, btn) {
     if (!v.length && speechSynthesis.getVoices().length) return fail();
     utterance = new SpeechSynthesisUtterance(t);
     utterance.lang = "fr-FR";
-    const voice =
-      v.find((v) => v.lang === "fr-FR" && v.localService) ||
-      v.find((v) => v.lang === "fr-FR") ||
-      v[0];
+    const voice = preferredVoice(v);
+    if (v.length && !voice) return fail();
     if (voice) utterance.voice = voice;
     utterance.rate = slow ? 0.7 : state.speed;
     utterance.onend = clear;
@@ -376,17 +345,49 @@ function say(t, slow, btn) {
     speechSynthesis.speak(utterance);
   };
   if (typeof file === "string") {
-    activeAudio = new Audio(
-      window.standaloneSounds?.["audio/" + file + ".wav"] ||
-        "audio/" + file + ".wav",
-    );
-    activeAudio.playbackRate = slow ? 0.7 : state.speed;
+    activeAudio = new Audio("data:audio/mpeg;base64," + file);
+    activeAudio.preservesPitch = true;
+    activeAudio.playbackRate = slow ? 0.7 : 1;
     activeAudio.onended = clear;
     activeAudio
       .play()
       .catch((e) => (e.name === "AbortError" ? clear() : synth()));
   } else synth();
 }
+let voiceId = "";
+try {
+  voiceId = localStorage.getItem("parlons:voice") || "";
+} catch {}
+function voiceList() {
+  return (window.speechSynthesis?.getVoices() || []).filter((v) =>
+    v.lang.toLowerCase().startsWith("fr"),
+  );
+}
+function preferredVoice(v) {
+  const score = (x) =>
+    (x.voiceURI === ($("#voiceChoice")?.value ?? voiceId) ? 100 : 0) +
+    (/^fr[-_]fr$/i.test(x.lang) ? 20 : 0) +
+    (/premium|neural|natural|enhanced|améliorée|siri/i.test(x.name) ? 9 : 0) +
+    (!x.localService && navigator.onLine ? 3 : 0);
+  return [...v]
+    .filter((x) => navigator.onLine || x.localService)
+    .sort((a, b) => score(b) - score(a))[0];
+}
+function voiceOptions() {
+  return (
+    '<option value="">Автоматически</option>' +
+    voiceList()
+      .map(
+        (v) =>
+          `<option value="${esc(v.voiceURI)}" ${v.voiceURI === voiceId ? "selected" : ""}>${esc(v.name)} · ${esc(v.lang)}</option>`,
+      )
+      .join("")
+  );
+}
+window.speechSynthesis?.addEventListener?.("voiceschanged", () => {
+  const el = $("#voiceChoice");
+  if (el && !el.value) el.innerHTML = voiceOptions();
+});
 window.speechSynthesis?.getVoices();
 
 function wordItem(w) {
@@ -404,7 +405,7 @@ function dictionary() {
     `
  <section class="box"><div class="line controls"><label class="search">${ico("search")}<input type="search" id="search" value="${esc(term)}" placeholder="Поиск на двух языках" aria-label="Поиск по словарю"></label>
  ${action("newword", "Добавить", "plus", "secondary")}</div>
- <div class="tabs">${["", "Актуальные", "Избранное", "Ошибки", "Мои", "A1", "A2", "B1", "B2", "Экзамен"].map((f, i) => action("filter:" + f, f || "Все слова", "", "tab " + (filter === f ? "on" : ""))).join("")}</div>
+ <div class="tabs">${["", "Актуальные", "Записи", "Избранное", "Ошибки", "Мои", "A1", "A2", "B1", "B2", "Экзамен"].map((f, i) => action("filter:" + f, f || "Все слова", "", "tab " + (filter === f ? "on" : ""))).join("")}</div>
  <div id="results"></div></section>`
   );
 }
@@ -415,6 +416,7 @@ function filtered() {
       (a) =>
         !filter ||
         filter === a.level ||
+        (filter === "Записи" && isRecording(a.fr)) ||
         (filter === "Избранное" && state.marks.includes(a.id)) ||
         (filter === "Ошибки" && state.reviews[a.id]?.wrong) ||
         (filter === "Актуальные" && a.w === wNow()),
@@ -441,7 +443,7 @@ function practice() {
   return (
     pageTop("Практика", "Выбери режим и тему тренировки") +
     `
- <section class="box"><div class="line controls"><label for="scope">Слова для практики</label><select id="scope"><option value="due">К повторению · ${reviewDue().length}</option><option value="errors">Мои ошибки</option><option value="marks">Избранное</option><option value="own">Добавленные мной</option><option value="all">Все пройденные недели</option>${lessons.map((l, i) => `<option value="${i}" ${i === wNow() ? "selected" : ""}>${i + 1} · ${l.title}</option>`).join("")}</select></div>
+ <section class="box"><div class="line controls"><label for="scope">Слова для практики</label><select id="scope"><option value="current" selected>Урок ${lNow() + 1} · Только его слова</option><option value="recordings">Только записи дикторов</option><option value="due">К повторению · ${reviewDue().length}</option><option value="errors">Мои ошибки</option><option value="marks">Избранное</option><option value="own">Добавленные мной</option><option value="all">Все пройденные недели</option>${lessons.map((l, i) => `<option value="${i}">${i + 1} · ${l.title}</option>`).join("")}</select></div>
  ${[
    ["cards", "Карточки", "Вспомни перевод и оцени себя", "cards", "mint"],
    ["pick", "Выбери перевод", "Четыре варианта ответа", "list-check", "sand"],
@@ -460,7 +462,7 @@ function practice() {
        `<button class="row" data-action="practice:${k}">${tile(i, c)}<span class="grow"><b>${t}</b><small>${d}</small></span>${ico("chevron-right")}</button>`,
    )
    .join("")}</section>
- <div class="mt line wrap">${action("grammar", "Фонетика", "volume", "secondary")}${action("exam", "DELF и TCF", "school", "secondary")}${action("go:library", "Материалы", "books", "secondary")}</div>`
+ <div class="mt line wrap">${action("questions", "Как задать вопрос", "messages", "secondary")}${action("grammar", "Фонетика", "volume", "secondary")}${action("exam", "DELF и TCF", "school", "secondary")}${action("go:library", "Материалы", "books", "secondary")}</div>`
   );
 }
 const skillModes = {
@@ -615,27 +617,49 @@ function settings() {
     `<div class="between"><b>Профиль</b>${action("syncView", "Синхронизация", "refresh", "link")}</div><form id="prefs"><label>Имя<input name="name" maxlength="30" value="${esc(state.name)}" required></label>
  <div class="two"><label>Начало курса<input name="start" type="date" min="2020-01-01" max="${iso(today())}" value="${iso(state.start)}" required></label>
  <label>Часов в неделю<input type="number" name="hours" min="5" max="25" value="${state.hours}" required></label></div>
- <label>Скорость речи<select name="speed">${[0.7, 0.87, 1].map((n) => `<option ${n === state.speed ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+ <label>Голос для фраз без записи<select id="voiceChoice" name="voice">${voiceOptions()}</select></label><p class="note">Зелёный динамик — запись диктора. Остальные фразы читает устройство. Голос выбирается отдельно на каждом устройстве.</p><div class="line"><span>Пример синтеза</span>${sound("Bonjour, bienvenue à Paris !")}</div><label>Скорость синтеза<select name="speed">${[0.7, 0.87, 1].map((n) => `<option ${n === state.speed ? "selected" : ""}>${n}</option>`).join("")}</select></label>
  <label class="line"><input type="checkbox" name="dark" ${state.theme === "dark" ? "checked" : ""}>Тёмная тема</label>
  <button class="primary">Сохранить</button></form>
  <hr><section id="syncbox">${syncUI()}</section><hr><h3>Резервная копия</h3><p class="note">Сохрани дополнительную копию данных в файл. В ней нет кода синхронизации. Загрузка заменяет текущий прогресс.</p>
  <div class="line wrap">${action("backup", "Скачать", "download", "secondary")}${action("restore", "Загрузить", "upload", "secondary")}<input hidden type="file" id="import" accept=".json,application/json"></div>
- <details><summary>Как заниматься на iPhone?</summary><p>Открой адрес сайта в Safari, нажми «Поделиться» и «На экран Домой». Запусти с иконки при подключении к сети. Для озвучки нужен французский голос устройства. Ссылки на внешние уроки требуют интернета.</p></details>
- <details><summary>Прогресс и первый урок</summary><p>По умолчанию первый урок зачтён по нашей беседе. Можешь начать программу с нуля, сохранив словарь и записи.</p>${action("reset1", "Снять зачёт урока 1", "", "secondary")}</details>
- <details><summary>Авторы озвучки</summary><p class="note">Wikimedia Commons. Записи в WAV с выровненной громкостью.</p>${credits()}</details>`,
+ <details><summary>Как заниматься на iPhone?</summary><p>Открой адрес сайта в Safari, нажми «Поделиться» и «На экран Домой». Запусти с иконки при подключении к сети. Записи доступны офлайн. Для остальных фраз нужен французский голос устройства. Ссылки на внешние уроки требуют интернета.</p></details>
+ <details><summary>Прогресс и первый урок</summary><p>Можно заново пройти знакомство. Другие уроки, словарь и заметки сохранятся.</p>${action("reset1", "Снять зачёт урока 1", "", "secondary")}</details>
+ <details id="credits"><summary>Авторы озвучки</summary><div id="sources"></div></details>`,
   );
 }
 function credits() {
-  return [
-    ["Fr-bonjour.ogg", "Vion Nicolas", "by/2.0/fr"],
-    ["Fr-toi.ogg", "Vion Nicolas", "by/2.0/fr"],
-    ["Fr-Salut.oga", "Erkan Yilmaz", "by-nc-sa/2.0"],
-    ["Fr-je_m%27appelle.ogg", "JackPotte", "by-sa/3.0"],
-    ["Fr-Normandie-%C3%A7a_va.ogg", "Pamputt", "zero"],
-  ]
-    .map(
-      ([n, author, l]) =>
-        `<p class="note"><a href="https://commons.wikimedia.org/wiki/File:${n}" target="_blank" rel="noopener">${author} · ${decodeURIComponent(n)}</a> · <a target="_blank" rel="noopener" href="https://creativecommons.org/${l === "zero" ? "publicdomain/zero/1.0" : "licenses/" + l}/">CC ${l}</a></p>`,
-    )
-    .join("");
+  const link = (url, txt) =>
+    `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(txt)}</a>`;
+  const cc = link("https://creativecommons.org/licenses/by/3.0/", "CC BY 3.0");
+  const intro = `<p>Аудиофрагменты обрезаны по границам слов, очищены от низкочастотного шума, выровнены по уровню и преобразованы в MP3. Лицензия каждого фрагмента указана рядом с ним.</p><p>Français interactif · COERLL и Tex’s French Grammar · Department of French and Italian, Liberal Arts Instructional Technology Services, University of Texas at Austin. ${cc}</p>`;
+  return (
+    intro +
+    [...recordings]
+      .map(([t, [, kind, a, b, l]]) => {
+        if (kind === "fi")
+          return `<p>${link("https://www.laits.utexas.edu/fi/voc/" + a + "/#" + b, t)} · Français interactif ${b}, CC BY 3.0</p>`;
+        if (kind === "tex")
+          return `<p>${link("https://www.laits.utexas.edu/tex/gr/virr1.html", t)} · Tex’s French Grammar, CC BY 3.0</p>`;
+        const url =
+          l === "CC0"
+            ? "https://creativecommons.org/publicdomain/zero/1.0/"
+            : "https://creativecommons.org/licenses/" +
+              l.slice(3).toLowerCase().replaceAll(" ", "/") +
+              "/";
+        return `<p>${link("https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(a.replaceAll(" ", "_")), t)} · ${esc(b)} · Wikimedia Commons · ${link(url, l)}</p>`;
+      })
+      .join("")
+  );
 }
+document.addEventListener(
+  "toggle",
+  (e) => {
+    if (
+      e.target.id === "credits" &&
+      e.target.open &&
+      !$("#sources").childNodes.length
+    )
+      $("#sources").innerHTML = credits();
+  },
+  true,
+);

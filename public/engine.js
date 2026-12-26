@@ -30,8 +30,8 @@ const fresh = () => ({
   start: today(),
   hours: 11,
   theme: "light",
-  speed: 0.87,
-  done: { 0: today(), 1: today(), 2: today(), 3: today() },
+  speed: 1,
+  done: {},
   logs: {},
   reviews: {},
   drafts: {},
@@ -40,7 +40,7 @@ const fresh = () => ({
   custom: [],
   exams: [],
   test: {},
-  introduction: true,
+  introduction: false,
 });
 const parts = (s, i) =>
   range(4).filter((j) => s.done[i * 4 + j] != null).length;
@@ -140,6 +140,7 @@ function grade(s, id, right, day = today()) {
 function validate(s) {
   if (
     s?.version !== 1 ||
+    (s.introStep !== undefined && ![0, 1, 2, 3].includes(s.introStep)) ||
     typeof s.name !== "string" ||
     s.name.length > 42 ||
     !s.name.trim() ||

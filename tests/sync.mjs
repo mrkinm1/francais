@@ -69,7 +69,8 @@ try {
     if (p === pc)
       await p.evaluate(() => {
         state.hours = 12;
-        state.done[4] = today();
+        state.introduction = true;
+        for (let j = 0; j <= 4; j++) state.done[j] = today();
         state.marks = ["0-3"];
         log().seconds = 240;
         save();
@@ -106,6 +107,12 @@ try {
   assert.equal(await phone.evaluate(() => seconds(today())), 240);
   await phone.reload();
   await phone.waitForFunction(() => statusText === "Синхронизировано");
+  assert.equal(await phone.evaluate(() => parts(state, 1)), 1);
+  await phone.click("[data-action=intro]");
+  await phone.waitForFunction(() => taskId === 1 && modal.open);
+  await phone.click("[data-action=close]");
+  await phone.waitForFunction(() => !modal.open);
+  assert.equal(await phone.evaluate(() => parts(state, 0)), 4);
   assert.equal(await phone.evaluate(() => parts(state, 1)), 1);
   await phone.context().setOffline(true);
   await phone.evaluate(() => {

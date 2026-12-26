@@ -26,7 +26,7 @@ export function createApp(options) {
     );
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; media-src 'self' blob:; form-action 'self'",
+      "default-src 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; media-src 'self' blob: data:; form-action 'self'",
     );
     if (req.url === "/health") {
       res.writeHead(200);

@@ -27,19 +27,10 @@ let html = load("index.html")
     /<link[^>]*rel="stylesheet"[^>]*>/,
     () => "<style>" + css + "</style>",
   );
-const sounds = Object.fromEntries(
-  ["appelle", "bonjour", "cava", "salut", "toi"].map((n) => [
-    "audio/" + n + ".wav",
-    data("audio/" + n + ".wav", "audio/wav"),
-  ]),
-);
 html = html
   .replace(
     "</body>",
     () =>
-      "<script>window.standaloneSounds=" +
-      JSON.stringify(sounds) +
-      "</script>" +
       scripts.map((s) => "<script>" + s + "</script>").join("") +
       "</body>",
   )

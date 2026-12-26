@@ -1,4 +1,4 @@
-const CACHE='parlons-6ace591e556216';
+const CACHE='parlons-55b5a99f57e67f';
 const files = [
   "./",
   "./index.html",
@@ -9,6 +9,8 @@ const files = [
   "./course.js",
   "./texts.js",
   "./engine.js",
+  "./voices.js",
+  "./path.js",
   "./plan.js",
   "./app.webmanifest",
   ...[
@@ -21,9 +23,6 @@ const files = [
     "latin.woff2",
     "latin-ext.woff2",
   ].map((n) => "./assets/" + n),
-  ...["appelle", "bonjour", "cava", "salut", "toi"].map(
-    (n) => "./audio/" + n + ".wav",
-  ),
 ];
 self.addEventListener("install", (e) =>
   e.waitUntil(

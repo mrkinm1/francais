@@ -46,7 +46,7 @@ function combineCounts(l, r, b = {}) {
 }
 function mergeState(base, l, r) {
   const out = { ...r };
-  for (const k of ["name", "start", "hours", "introduction"])
+  for (const k of ["name", "start", "hours", "introduction", "introStep"])
     if (l[k] !== base[k]) out[k] = l[k];
   out.theme = l.theme;
   out.speed = l.speed;
@@ -226,7 +226,9 @@ async function syncNow(manual = false, token = syncToken) {
           out = remote.payload;
         } else if (first) {
           const changed =
-            Object.keys(state.done).length > 4 ||
+            Object.keys(state.done).some(
+              (k) => !state.introduction || Number(k) >= 4,
+            ) ||
             Object.keys(state.logs).length ||
             state.custom.length ||
             state.marks.length ||
@@ -244,8 +246,11 @@ async function syncNow(manual = false, token = syncToken) {
           }
           const blank = fresh();
           blank.start = localBefore.start;
-          for (const k of Object.keys(blank.done))
-            blank.done[k] = localBefore.done[k] ?? today();
+          if (localBefore.introduction) {
+            blank.introduction = true;
+            for (let k = 0; k < 4; k++)
+              blank.done[k] = localBefore.done[k] ?? today();
+          }
           out = changed
             ? mergeState(blank, localBefore, remote.payload)
             : remote.payload;

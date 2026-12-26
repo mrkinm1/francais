@@ -40,14 +40,14 @@ test("actual vs target and overdue", () => {
   const s = fresh(),
     d = s.start;
   assert(validate(s));
-  assert.equal(cursor(s), 1);
+  assert.equal(cursor(s), 0);
   assert.equal(progress(s, d).status, 1);
   assert.equal(progress(s, d + 4).status, 2);
   assert.equal(progress(s, d + 10).status, 3);
   assert.equal(progress(s, d + 7).expected, 6);
   assert.equal(lessonDate(s, 6), d + 7);
   assert.equal(progress(s, d + 364).status, 3);
-  for (let i = 4; i < 8; i++) s.done[i] = d;
+  for (let i = 0; i < 8; i++) s.done[i] = d;
   assert.equal(progress(s, d).status, 0);
   for (let i = 8; i < 1248; i++) s.done[i] = d;
   assert.equal(progress(s, d).status, 4);
@@ -66,4 +66,93 @@ test("repetition ignores same-day repeats, retries mistakes", () => {
   s.custom = [{ fr: 55 }];
   assert(!validate(s));
   assert.equal(normalize("  ÇA va ? "), "ça va");
+});
+
+const pathCode = ["voices", "path", "study"]
+  .map((x) => read("public/" + x + ".js", "utf8"))
+  .join("\n")
+  .split("function tracking(")[0];
+const {
+  termsOf,
+  asLines,
+  assignment,
+  examples,
+  recordings,
+  alphabet,
+  qSteps,
+  words,
+} = Function(
+  code +
+    "\n" +
+    pathCode +
+    "\nreturn {termsOf,asLines,assignment,examples,recordings,alphabet,qSteps,words:baseWords}",
+)();
+test("312 lessons only test introduced lines and weekly vocabulary", () => {
+  assert.equal(new Set(words.map((w) => w.id)).size, words.length);
+  for (let i = 0; i < 312; i++) {
+    const pool = termsOf(i);
+    assert(
+      pool.length >= 4 && pool.every((t) => t?.fr && t?.ru && t.id),
+      String(i),
+    );
+    assert.equal(new Set(pool.map((w) => normalize(w.fr))).size, pool.length);
+    const lines = asLines(i);
+    const taught = lines
+      .concat(i < 6 ? [] : lessons[Math.floor(i / 6)].examples)
+      .map((t) => t.fr);
+    const g = assignment(i);
+    assert(taught.includes(g.solution), String(i));
+    for (const [partner, check, solution] of g.scene || []) {
+      assert(!partner || taught.includes(partner));
+      assert(check && taught.includes(solution));
+    }
+    if (i % 6 === 5) {
+      const seen = Array.from({ length: 5 }, (_, k) =>
+        termsOf(i - 5 + k),
+      ).flat();
+      assert(pool.length >= 10 && pool.every((t) => seen.includes(t)));
+    } else {
+      assert(taught.includes(g.build));
+      for (const row of examples(i)) {
+        assert.equal(row.hole.replace("___", row.answer), row.fr);
+        assert(taught.includes(row.fr), row.fr);
+      }
+      if (i >= 6)
+        assert(
+          lines.every((x) =>
+            pool.some((t) => normalize(x.fr) === normalize(t.fr)),
+          ),
+        );
+    }
+  }
+});
+test("human recordings include introductory cards, all letters and guided questions", () => {
+  const recorded = (t) => recordings.has(normalize(t));
+  assert(
+    [
+      ...alphabet,
+      ...[0, 1, 2].flatMap((i) => termsOf(i).map((x) => x.fr)),
+      ...qSteps.map((x) => x[2]),
+    ].every(recorded),
+  );
+  assert(
+    qSteps.every((x) => words.some((w) => normalize(w.fr) === normalize(x[2]))),
+  );
+  for (const [text, [b64, src, a, b, license]] of recordings) {
+    assert(Buffer.from(b64, "base64").length > 400, text);
+    assert(
+      src === "tex" ||
+        (src === "fi" && a && b) ||
+        (src === "wm" && a && b && license),
+      text,
+    );
+  }
+  console.log(
+    recordings.size,
+    "clips,",
+    words.filter((x) => recorded(x.fr)).length,
+    "of",
+    words.length,
+    "dictionary entries",
+  );
 });

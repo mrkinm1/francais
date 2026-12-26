@@ -23,7 +23,7 @@ try {
   });
   const p = await ctx.newPage(),
     errors = [];
-  p.setDefaultTimeout(3000);
+  p.setDefaultTimeout(6500);
   p.on("pageerror", (err) => {
     errors.push(err.message);
     console.log(err);
@@ -41,50 +41,122 @@ try {
   };
   const ss = async (id) => p.screenshot({ path: "tmp/" + id + ".png" });
   await p.goto("http://127.0.0.1:4191/");
-  await p.waitForFunction(() => navigator.serviceWorker.controller);
+  await p.waitForFunction(() => navigator.serviceWorker.controller, null, {
+    timeout: 15000,
+  });
   await ss("mobile");
-  await act("task:1:0");
-  await ss("lesson");
-  await act("run:gap");
-  await ss("test");
-  for (const word of ["suis", "es"]) {
-    await p.fill("#inputAnswer", word);
-    await click("#checkForm .primary");
-    await act("next");
-  }
-  await act("finish");
-  await close();
-  assert.equal(await p.evaluate(() => parts(state, 1)), 1);
-  await p.reload();
-  assert.equal(await p.evaluate(() => parts(state, 1)), 1);
-  await act("task:1:1");
-  await act("run:cards");
-  for (let j = 0; j < 9; j++) {
-    await act("flip");
-    await act("grade:" + (j % 2));
-    await act("next");
-  }
-  await act("finish");
-  await close();
-  await act("task:1:2");
-  await act("run:sound");
-  for (let j = 0; j < 6; j++) {
-    await act("option:0");
-    await act("next");
-  }
-  await act("finish");
-  await close();
-  await act("task:1:3");
-  await act("record");
-  await p.waitForSelector("[data-action=stopRec]");
-  await p.waitForTimeout(360);
-  await act("stopRec");
-  await p.waitForSelector("#recorder audio");
-  await p.fill("#draft", "Je suis étudiant.");
-  await click("#self");
-  await act("finish");
-  await close();
-  assert.equal(await p.evaluate(() => cursor(state)), 2);
+  const solve = async () => {
+    const n = await p.evaluate(() => exercise.list.length);
+    for (let i = 0; i < n; i++) {
+      await act("option:" + (await p.evaluate(() => exercise.correct)));
+      await act("next");
+    }
+  };
+  const walk = async (i) => {
+    await act("task:" + i + ":1");
+    assert.equal(await p.locator(".row button.audio.real").count(), 9);
+    await ss("words-day-" + i);
+    await act("translations");
+    assert.equal(await p.locator("#vocabulary small:visible").count(), 0);
+    await act("translations");
+    assert.equal(await p.locator("#vocabulary small:visible").count(), 9);
+    await act("run:cards");
+    for (let j = 0; j < 9; j++) {
+      await act("flip");
+      await act("grade:1");
+      await act("next");
+    }
+    await act("verifyWords");
+    if (i === 0) {
+      await act(
+        "option:" +
+          (await p.evaluate(
+            () => (exercise.correct + 1) % exercise.options.length,
+          )),
+      );
+      await act("next");
+      for (let j = 1; j < 9; j++) {
+        await act("option:" + (await p.evaluate(() => exercise.correct)));
+        await act("next");
+      }
+      await act("retryMissed");
+      assert.equal(await p.evaluate(() => exercise.list.length), 1);
+    }
+    await solve();
+    await act("finish");
+    await close();
+    await p.reload();
+    assert.equal(await p.evaluate(() => parts(state, cursor(state))), 1);
+    await act("task:" + i + ":0");
+    await ss("lesson-" + i);
+    const order = await p.evaluate(
+      (i) =>
+        assignment(i)
+          .build.replace(/[.!?]$/, "")
+          .trim()
+          .split(/\s+/)
+          .map((w) => pieces.indexOf(w)),
+      i,
+    );
+    await act("checkLine");
+    assert.equal(await p.locator("#afterPuzzle").isVisible(), false);
+    for (let k of order) await act("piece:" + k);
+    await act("checkLine");
+    await act("run:gap");
+    await ss("test");
+    for (const word of i === 0
+      ? ["m'appelle", "comment", "toi"]
+      : ["suis", "es", "est"]) {
+      await p.fill("#inputAnswer", word);
+      await click("#checkForm .primary");
+      await act("next");
+    }
+    await act("finish");
+    await close();
+    await act("task:" + i + ":2");
+    await act("run:sound");
+    await solve();
+    await act("finish");
+    await close();
+    await act("task:" + i + ":3");
+    await ss("draft-" + i);
+    const turns = await p.evaluate((i) => assignment(i).scene.length, i);
+    for (let k = 0; k < turns; k++) {
+      const correctRole = await p.evaluate(
+        (i) => roleOptions.indexOf(assignment(i).scene[roleStep][2]),
+        i,
+      );
+      assert.notEqual(correctRole, -1);
+      if (!k) {
+        await act("role:" + ((correctRole + 1) % 4));
+        assert.match(await p.textContent("#roleResult"), /Это значит/);
+      }
+      assert.equal(await p.locator("#attempt").isVisible(), false);
+      await act("role:" + correctRole);
+    }
+    await act("compare");
+    assert.equal(await p.locator("#reviewDraft").isVisible(), false);
+    if (i === 1) {
+      await act("record");
+      await p.waitForSelector("[data-action=stopRec]");
+      await p.waitForTimeout(360);
+      await act("stopRec");
+      await p.waitForSelector("#recorder audio");
+    }
+    await p.fill(
+      "#draft",
+      i === 0
+        ? "Salut ! Je m'appelle Marc. Et toi ? Au revoir !"
+        : "Je m’appelle Marc. Je suis étudiant. Tu es étudiant ?",
+    );
+    await act("compare");
+    await click("#self");
+    await act("finish");
+    await close();
+    assert.equal(await p.evaluate(() => cursor(state)), i + 1);
+  };
+  await walk(0);
+  await walk(1);
   await nav("words");
   await ss("dict");
   await p.fill("#search", "bonjour");
@@ -99,6 +171,15 @@ try {
     document.querySelector("#results").textContent.includes("mon cahier"),
   );
   await nav("train");
+  assert.equal(await p.inputValue("#scope"), "current");
+  await act("questions");
+  assert.equal(await p.locator(".guide section button.audio.real").count(), 12);
+  await act("askDrill");
+  assert.equal(
+    await p.evaluate(() => exercise.list.every((w) => !!w.id)),
+    true,
+  );
+  await close();
   await p.selectOption("#scope", "own");
   await act("practice:write");
   await p.fill("#inputAnswer", "mon cahier");
@@ -117,7 +198,7 @@ try {
   await p.waitForFunction(() => state.exams.length === 1);
   await act("settings");
   await click("input[name=dark]");
-  await click("#prefs button");
+  await click("#prefs button.primary");
   await p.waitForFunction(() => state.theme === "dark");
   await ss("dark");
   await act("settings");
@@ -146,6 +227,13 @@ try {
   await p.fill("#search", "bonjour");
   await click('[data-say="bonjour"]');
   await p.waitForFunction(() => activeAudio.currentTime > 0);
+  await p.evaluate(() => say("Comment tu t’appelles ?", true));
+  await p.waitForFunction(
+    () =>
+      activeAudio.currentTime > 0 &&
+      activeAudio.src.startsWith("data:audio/mpeg") &&
+      activeAudio.playbackRate === 0.7,
+  );
   assert(await p.evaluate(() => validate(state)));
   const check = await p.evaluate(() => {
     const bad = [];

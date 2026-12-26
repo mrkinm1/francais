@@ -54,50 +54,6 @@ function phonetics() {
  <p class="note">Подписи приблизительны. Нажми на букву и сравни с озвучкой. Звук в слове может отличаться от названия буквы.</p>
  ${phoneRules.map(([k, d, t]) => `<div class="row"><div class="grow"><b>${k}</b><small>${d}</small><span lang="fr">${t}</span></div>${sound(t)}</div>`).join("")}`;
 }
-const drills = [
-  [
-    "Знакомство",
-    "Salut, je m’[appelle] Marc.",
-    "Привет, меня зовут Марк.",
-    "Et [toi] ?",
-    "А ты?",
-  ],
-  [
-    "Être · быть",
-    "Je [suis] étudiant.",
-    "Я студент.",
-    "Tu [es] en France ?",
-    "Ты во Франции?",
-  ],
-  [
-    "Алфавит и чтение",
-    "B[on]jour !",
-    "Носовой звук в первом слоге слова «здравствуйте».",
-    "Franç[ais]",
-    "Окончание слова «французский» со звуком «э».",
-  ],
-  [
-    "Где ты живёшь?",
-    "J’habite [à] Minsk.",
-    "Я живу в Минске.",
-    "Il habite [en] France.",
-    "Он живёт во Франции.",
-  ],
-  [
-    "Короткий разговор",
-    "Comment tu t’[appelles] ?",
-    "Как тебя зовут?",
-    "Ça va bien, [merci] !",
-    "Хорошо, спасибо!",
-  ],
-];
-const beginnings = [
-  "Salut — «привет» для друзей, bonjour — «здравствуйте». В фразе Moi, c’est Marc запятая выделяет moi («я»). Останавливаться при чтении необязательно. Спроси Et toi ? и поменяйся ролями.",
-  lessons[0].rule,
-  "Сегодня слушай разницу между звуками в tu и vous. Произнеси своё имя по буквам. Прочитай вслух français, anglais, japonais. Во всех трёх словах последнее s молчит.",
-  "J’habite — «я живу». У je пропадает e перед гласной или немым h. Перед городом ставим à, перед France и Biélorussie — en. В вопросе Tu habites où ? слово où означает «где».",
-  "Как тебя зовут? — Comment tu t’appelles ? Обрати внимание на окончание -s у tu. Ответь Je m’appelle… Затем спроси Ça va ? с восходящей интонацией. В ответе Ça va голос опускается.",
-];
 const wordExtras = [
   ["je", "я"],
   ["tu", "ты"],
@@ -149,23 +105,7 @@ const shuffle = (items) => {
   }
   return a;
 };
-const sessionWords = (i) => {
-  if (i === 3)
-    return baseWords.filter((x) =>
-      ["0-64", "0-65", "0-66", "0-67", "0-16", "0-8"].includes(x.id),
-    );
-  if (i === 4)
-    return baseWords.filter((x) =>
-      ["0-68", "0-69", "0-70", "0-71", "0-4", "0-5", "0-6"].includes(x.id),
-    );
-  if (i === 5 || i === 11)
-    return baseWords.filter((x) => x.w === Math.floor(i / 6));
-  if (i === 7 || i === 8)
-    return baseWords
-      .filter((x) => x.w === 1 && Number(x.id.split("-")[1]) >= 50)
-      .slice(i === 7 ? 0 : 20, i === 7 ? 20 : 37);
-  return wordsOf(i);
-};
+const sessionWords = termsOf;
 function sample([fr, ru]) {
   return {
     fr: fr.replace(/[\[\]]/g, ""),
@@ -175,60 +115,38 @@ function sample([fr, ru]) {
   };
 }
 function examples(i) {
-  if (!drills[i]) return lessons[Math.floor(i / 6)].examples;
-  let [, a, b, c, d] = drills[i];
-  return [sample([a, b]), sample([c, d])];
+  if (!starters[i]?.gaps) {
+    const l = lessons[Math.floor(i / 6)];
+    const phase = i % 6;
+    if (i < 6 || phase < 2 || phase === 5) return l.examples;
+    const dialog = asLines(i);
+    const hide = (line, end) => {
+      const matches = [...line.fr.matchAll(/[\p{L}]+(?:[’'-][\p{L}]+)*/gu)];
+      const m = matches[end ? matches.length - 1 : 0];
+      return {
+        ...line,
+        answer: m[0],
+        hole:
+          line.fr.slice(0, m.index) +
+          "___" +
+          line.fr.slice(m.index + m[0].length),
+      };
+    };
+    return phase === 2
+      ? [hide(dialog[0], false), hide(dialog[1], true)]
+      : phase === 3
+        ? [l.examples[1], hide(dialog[1], false)]
+        : [hide(dialog[0], true), hide(dialog[1], false), l.examples[0]];
+  }
+  return starters[i].gaps.map((gap) => {
+    const st = starters[i],
+      j = st.lines.indexOf(gap.replace(/[\[\]]/g, ""));
+    if (j === -1) throw Error(gap);
+    return sample([gap, st.ru[j]]);
+  });
 }
 const modelLine = (x) =>
   `<div class="row"><div class="grow"><b lang="fr">${esc(x.fr)}</b><small>${esc(x.ru)}</small></div>${sound(x.fr)}${sound(x.fr, true)}</div>`;
-const dayInstructions = [
-  "Разбери примеры. Найди в каждом слово, которое меняет смысл. Замени предмет или имя и скажи обе версии.",
-  "Прочитай правило и закрой примеры. Составь утверждение, его отрицание и вопрос. Затем пройди проверку.",
-  "Послушай примеры на обычной скорости, затем медленно. Повтори за диктором пять раз, соблюдая ритм. После практики открой материал недели и найди знакомую конструкцию.",
-  "Разбери две фразы. Сохрани их структуру и замени детали своими. Из получившихся фраз составь связный абзац.",
-  "Прочти реплики сначала как утверждение, затем как вопрос. Запиши на диктофон обращение к собеседнику и ответ. Прослушай, не глядя в текст.",
-];
-const prompts = [
-  "Представься. Скажи, как тебя зовут, спроси имя и попрощайся.",
-  "Напиши две фразы о себе. Одну начни с Je m’appelle, другую — с Je suis. Прочитай их без подсказки.",
-  "Запиши шесть слов с разными сочетаниями букв. Произнеси своё имя по буквам, затем прочитай слова вслух.",
-  "Напиши, где живёшь, откуда ты и где хочешь учиться.",
-  "Напиши диалог из четырёх реплик и разыграй обе роли. Узнай имя и поинтересуйся, как дела.",
-];
-function draftPrompt(i, l) {
-  const n = i < 48 ? 3 : i < 120 ? 6 : i < 216 ? 10 : 14;
-  return (
-    prompts[i] ||
-    [
-      "Используй три выражения недели. Напиши " +
-        n +
-        " связанных предложений по теме «" +
-        l.title +
-        "» и прочитай их без подсказок.",
-      "Перепиши оба примера от другого лица или с другими деталями. Добавь свой вопрос и ответ к каждому примеру.",
-      "Прослушай материал недели. Закрой текст и запиши по памяти " +
-        n +
-        " коротких фраз по теме «" +
-        l.title +
-        "». Сверь их с оригиналом и перескажи вслух.",
-      "Начни письменный вариант задания недели. Напиши хотя бы " +
-        n +
-        " предложений. Проверь согласование, пунктуацию и времена.",
-      "Выбери собеседника и разыграй диалог по теме «" +
-        l.title +
-        "». Подготовь три вопроса и ответы. Говори " +
-        (i < 48
-          ? "30 секунд"
-          : i < 120
-            ? "2 минуты"
-            : i < 216
-              ? "4 минуты"
-              : "7 минут") +
-        " без чтения.",
-      l.goal,
-    ][i % 6]
-  );
-}
 let exercise = null,
   taskId = null,
   studyActive = false,
@@ -290,98 +208,236 @@ function readBlock(w, listen) {
  <details><summary>Проверить смысл</summary><p>${ans}</p></details>
  <p class="note">${prompt}</p></article>`;
 }
+function examplesView(i) {
+  const lines = i < 6 ? asLines(i) : [...examples(i), ...asLines(i)];
+  return lines.map(modelLine).join("");
+}
+function knownWords(i) {
+  const list = sessionWords(i);
+  return i % 6 === 5
+    ? list
+        .filter((x) => state.reviews[x.id]?.wrong)
+        .concat(shuffle(list))
+        .filter((v, j, a) => a.indexOf(v) === j)
+        .slice(0, 10)
+    : list;
+}
 function task(i, j) {
   stopAudio();
+  releaseRecording();
   taskId = i * 4 + j;
   exercise = null;
   tracking(true);
   const w = Math.floor(i / 6),
     l = lessons[w],
-    phase = i % 6;
-  let list = sessionWords(i);
-  const title = "Урок " + (i + 1) + " · Блок " + (j + 1) + " из 4";
-  const lead = `<div class="between"><span class="meta">${l.level} · Неделя ${w + 1}</span><small>${duration(i, j)} мин</small></div><h2>${taskTitles(i)[j][0]}</h2>`;
-  const refs = links(
-    i < 5
-      ? [["hello"], ["easy"], ["phon"], ["course"], ["easy"]][i]
-      : [l.refs[phase % l.refs.length]],
-  );
+    phase = i % 6,
+    guide = assignment(i);
+  const title =
+    "Урок " + (i + 1) + " · Шаг " + (route.indexOf(j) + 1) + " из 4";
+  const missing = route
+    .slice(0, route.indexOf(j))
+    .find((n) => state.done[4 * i + n] == null);
+  const back =
+    missing == null
+      ? ""
+      : `<div class="advice">Пропущен шаг «${taskTitles(i)[missing][0]}». ${action("task:" + i + ":" + missing, "Вернуться", "arrow-right", "link")}</div>`;
+  const lead = `<div class="between"><span class="meta">${l.level} · Неделя ${w + 1}</span><small>${duration(i, j)} мин</small></div><h2>${taskTitles(i)[j][0]}</h2>${back}`;
   const undo =
     state.done[taskId] != null
       ? action("undo", "Снять отметку", "", "link")
       : "";
+  let body = "";
+  if (j === 1) {
+    const set = knownWords(i);
+    body = `<div class="advice"><b>Цель урока</b><div>${guide.target}</div></div>
+     <p>Послушай каждую фразу и повтори её вслух. Скрой перевод, вспомни значение и проверь себя на карточках.</p>
+     ${phase === 5 ? "<p>Десять слов из пройденных за неделю. Начнём со сложных.</p>" : ""}
+     <small class="voiceLegend">Зелёный динамик · запись диктора<br>Серый · голос устройства</small>
+     ${readingTips[i] ? '<details class="guide"><summary>Как это прочитать?</summary><p>' + readingTips[i] + "</p></details>" : ""}
+     ${action("translations", "Скрыть перевод", "", "link")}<div id="vocabulary">${set.map(wordItem).join("")}</div>
+     ${action("run:cards", "Карточки · " + set.length, "cards")}
+     <small class="mt">После карточек — проверка без подсказок. Ошибки повторим отдельно.</small>`;
+    taskPool = set;
+  }
   if (j === 0 && phase === 5) {
-    popup(
-      title,
-      lead +
-        `<p>10 заданий из словаря недели. Для зачёта ответь верно хотя бы на 8. Слова с ошибками попадут в повторение.</p><p>${l.goal}</p>${action("run:exam", "Пройти тест", "arrow-right")}${undo}`,
+    body = `<p>Ответь верно хотя бы на 8 из 10 вопросов по пройденным фразам. Вспомни, как сам задашь вопрос.</p><details><summary>Повторить диалог</summary>${examplesView(i)}</details><div class="mt">${action("run:exam", "Пройти тест", "arrow-right")}</div>`;
+  } else if (j === 0) {
+    const explain = guide.explain || l.rule;
+    body = `<p>${esc(explain)}</p>
+     ${i === 0 ? '<div class="advice"><b>Comment</b> · как<br><b>tu</b> · ты<br><b>t’appelles</b> · зовёшься<br><small>В t’appelles последняя s не звучит. Вопрос читается слитно.</small></div>' : ""}
+     ${i === 1 ? '<div class="advice">je — я, tu — ты, il — он, elle — она<br>nous — мы, vous — вы, ils — они<br>Перед гласной в vous êtes слышно «з».</div>' : ""}
+     ${i === 2 ? phonetics() : ""}
+     ${i >= 6 ? "<h3>Примеры с переводом</h3>" + l.examples.map(modelLine).join("") : ""}
+     ${i < 12 ? questionGuide() : ""}<h3>Разговор по ролям</h3><small>Повторяй каждую фразу за диктором. Затем попробуй ответить без текста.</small>
+     ${asLines(i).map(modelLine).join("")}
+     <h3>Собери фразу</h3>${puzzleView(i)}
+     <div id="afterPuzzle" hidden><p>Теперь вставь пропущенные слова без подсказок. Если ошибёшься, увидишь объяснение и попробуешь снова.</p>${action("run:gap", "Проверить себя", "arrow-right")}</div>`;
+  }
+  if (j === 2) {
+    const vids = links(
+      i < 6
+        ? [["hello"], ["easy"], ["phon"], ["course"], ["easy"], ["hello"]][i]
+        : [l.refs[phase % l.refs.length]],
     );
+    body = `<p>Слушай реплики по порядку. Повтори за диктором и попробуй перевести, затем открой текст.</p>
+     ${asLines(i)
+       .map(
+         (a, k) =>
+           `<div class="row"><details class="grow"><summary>Реплика ${k + 1}</summary><b lang="fr">${esc(a.fr)}</b><small>${esc(a.ru)}</small></details>${sound(a.fr, false, "Реплика " + (k + 1))}${sound(a.fr, true, "Реплика " + (k + 1))}</div>`,
+       )
+       .join("")}
+     <p>В проверке будут только выражения ${phase === 5 ? "этой недели" : "из первого шага"}. Сначала послушай, затем выбери смысл.</p>${action("run:sound", "Слушать и отвечать", "headphones")}
+     ${phase >= 2 ? "<details><summary>Дополнительно · текст недели</summary>" + readBlock(w, true) + "</details>" : ""}
+     <details><summary>По желанию · видео и материалы</summary><p>Разбери первые 30 секунд. Найди знакомую фразу и повтори её. Понимать каждое слово пока не нужно.</p>${vids}</details>`;
+  }
+  if (j === 3) {
+    body = `<div class="advice">${esc(guide.task)}</div>
+     <details><summary>С чего начать?</summary><p>${esc(guide.hint)}</p>${asLines(i).map(modelLine).join("")}${i === 2 ? phonetics() : ""}</details>${i < 12 ? questionGuide() : ""}
+     <h3>Репетиция</h3>${rehearseView(i)}
+     <div id="attempt" ${state.drafts[i] || (!(state.introduction && i === 0) && state.done[taskId] != null) ? "" : "hidden"}>
+     <h3>Теперь самостоятельно</h3>
+     <p>Закрой подсказки. Запиши голос или напиши свой вариант. Если отвечаешь вслух без микрофона, запиши основные фразы.</p>
+     <div id="recorder">${action("record", "Записать голос", "microphone", "secondary")}</div>
+     <small>Запись до двух минут остаётся здесь до выхода из задания.</small>
+     <label>Мой ответ или заметки<textarea id="draft" lang="fr" maxlength="16000" rows="5" placeholder="Напиши свой ответ…">${esc(state.drafts[i])}</textarea></label>
+     <div class="letters">${[..."àâçéèêëîïôùûüœ’"].map((c) => `<button type="button" data-char="${c}">${c}</button>`).join("")}</div>
+     <div class="between"><small id="count"></small>${action("copy", "Копировать", "copy", "link")}</div>
+     ${action("compare", "Сравнить с примером", "list-check", "secondary")}
+     <div id="reviewDraft" hidden><p id="feedbackDraft" role="status"></p><b>Один из вариантов</b><p lang="fr">${esc(guide.response).replaceAll("\n", "<br>")}</p>
+     <p class="note">Сравни порядок слов и окончания. Полный текст и произношение можешь отправить преподавателю на проверку.</p>
+     <label class="line"><input type="checkbox" id="self"> Я проверил свой ответ</label>
+     <div class="mt">${action("finish", "Завершить блок", "check")}</div></div></div>`;
+  }
+  popup(title, lead + body + undo, true);
+  if (j === 3) countDraft();
+}
+let taskPool = [],
+  pieces = [],
+  built = [],
+  roleOptions = [];
+function puzzleView(i) {
+  const g = assignment(i);
+  const words = g.build
+    .replace(/[.!?]$/, "")
+    .trim()
+    .split(/\s+/);
+  pieces = shuffle(words);
+  if (pieces.join(" ") === words.join(" ")) pieces.reverse();
+  built = [];
+  const phrase = [...asLines(i), ...lessons[Math.floor(i / 6)].examples].find(
+    (x) => x.fr === g.build,
+  );
+  return `<div id="puzzle"><p>${esc(phrase?.ru || g.build)}</p><div id="lineup" class="advice" aria-live="polite">Нажимай на слова по порядку</div><div class="line wrap tokens">${pieces.map((v, k) => action("piece:" + k, esc(v), "", "secondary")).join("")}</div><div class="line wrap">${action("checkLine", "Проверить", "check")}${action("clearLine", "Сначала", "refresh", "link")}</div><p id="lineResult" role="status"></p></div>`;
+}
+function lineAction(cmd, n, btn) {
+  const g = assignment(Math.floor(taskId / 4));
+  if (cmd === "piece" && !built.includes(n)) {
+    built.push(n);
+    btn.disabled = true;
+  }
+  if (cmd === "clearLine") {
+    built = [];
+    $$(".tokens button").forEach((el) => (el.disabled = false));
+    $("#lineResult").textContent = "";
+  }
+  const raw = built.map((k) => pieces[k]).join(" ");
+  $("#lineup").textContent = raw || "Нажимай на слова по порядку";
+  if (cmd === "checkLine") {
+    if (normalize(raw) !== normalize(g.build)) {
+      $("#lineResult").textContent =
+        "Пока не получилось. Послушай образец выше и собери фразу заново.";
+      return;
+    }
+    $("#puzzle").innerHTML =
+      '<div class="advice">Верно! ' + esc(g.build) + "</div>";
+    $("#afterPuzzle").hidden = false;
+    $("#afterPuzzle").scrollIntoView({ block: "nearest" });
+  }
+}
+let roleStep = 0;
+function rehearseView(i, step = 0) {
+  roleStep = step;
+  const g = assignment(i);
+  const [partner, check, solution] = g.scene?.[step] || [
+    "",
+    g.check,
+    g.solution,
+  ];
+  const lines = asLines(i);
+  const cue = lines.find((x) => x.fr === partner);
+  const alternatives = [
+    ...new Set([...lines, ...examples(i)].map((x) => x.fr)),
+  ].filter((t) => t !== solution);
+  roleOptions = shuffle([solution, ...shuffle(alternatives).slice(0, 3)]);
+  const label = g.scene
+    ? "Твой ход · " + (step + 1) + " из " + g.scene.length
+    : "Выбери реплику";
+  const message = cue
+    ? '<div class="advice"><b>Собеседник</b>' + modelLine(cue) + "</div>"
+    : "";
+  return `<div id="rehearsal"><small>${label}</small>${message}<p>${esc(check)}</p><div class="choices">${roleOptions.map((fr, k) => action("role:" + k, esc(fr), "", "choice")).join("")}</div><p id="roleResult" role="status"></p></div>`;
+}
+function answerRole(n, btn) {
+  const i = Math.floor(taskId / 4),
+    g = assignment(i);
+  const correct = g.scene?.[roleStep]?.[2] || g.solution;
+  const response = roleOptions[n];
+  const alt = asLines(i)
+    .concat(examples(i))
+    .find((x) => x.fr === response);
+  if (response !== correct) {
+    btn.disabled = true;
+    $("#roleResult").textContent =
+      "Это значит «" +
+      alt.ru +
+      "». Вспомни, что нужно сказать, и попробуй ещё раз.";
     return;
   }
-  if (j === 0 && [2, 4].includes(phase) && i > 4) {
-    popup(
-      title,
-      lead +
-        readBlock(w, phase === 2) +
-        `<p>${dayInstructions[phase]}</p>${refs}
- <div class="mt line wrap">${action(phase === 2 ? "run:sound" : "run:pick", "К упражнениям", "arrow-right")}${undo}</div>`,
-      true,
-    );
-    return;
+  if (g.scene && roleStep + 1 < g.scene.length) {
+    $("#rehearsal").outerHTML = rehearseView(i, roleStep + 1);
+  } else {
+    $("#rehearsal").innerHTML =
+      '<div class="advice">Верно! ' + esc(correct) + "</div>";
+    $("#attempt").hidden = false;
   }
-  if (j === 0) {
-    const rule = beginnings[i] || l.rule;
-    const ex = examples(i);
-    popup(
-      title,
-      lead +
-        `<p>${rule}</p>${i === 1 ? "<h3>Кто есть кто?</h3><p>Je — я, tu — ты, il — он, elle — она, nous — мы, vous — вы. Ils — они, elles — они в группе только из женщин. В разговоре вместо nous часто говорят on est.</p>" : ""}
- ${i === 2 ? phonetics() : ""}${i === 1 ? lessons[0].words.slice(7, 14).map(wordItem).join("") : ""}
- ${
-   w === 1
-     ? "<details><summary>Числа и дни недели</summary>" +
-       baseWords
-         .filter((x) => x.w === 1 && Number(x.id.split("-")[1]) >= 50)
-         .map(wordItem)
-         .join("") +
-       "</details>"
-     : ""
- }
- <h3 class="mt">Примеры</h3>${ex.map(modelLine).join("")}<div class="advice">${dayInstructions[phase]}</div>
- ${phase === 3 ? readBlock(w, false) : ""}${refs}<div class="line wrap mt">${action(phase === 3 && i >= 6 ? "run:write" : "run:gap", "Проверить себя", "arrow-right")}${undo}</div>`,
-      true,
-    );
+  $("#rehearsal").scrollIntoView({ block: "start" });
+}
+function compareDraft() {
+  const s = normalize($("#draft").value);
+  if (!s && !clipUrl)
+    return toast("Сначала запиши голос или напиши свой ответ.");
+  const missing = [];
+  const i = Math.floor(taskId / 4);
+  if (!clipUrl && s) {
+    const expect = (re, msg) => {
+      if (!re.test(s)) missing.push(msg);
+    };
+    if (i === 0) {
+      expect(/\b(salut|bonjour|bonsoir|coucou)\b/, "Добавь приветствие.");
+      expect(
+        /(je m'appelle|moi c'est|je suis|mon nom est)\s+\S/,
+        "Назови своё имя.",
+      );
+      expect(
+        /(et toi|et vous|appelles|appelez|ton (pré)?nom)/,
+        "Спроси имя, можно просто Et toi ?",
+      );
+      expect(
+        /(au revoir|bientôt|demain|plus tard|à plus|bye|bonne journée|à la prochaine|.+salut$)/,
+        "Попрощайся.",
+      );
+    } else if (i === 1) {
+      expect(/je suis\s+\S/, "Вспомни форму être после je.");
+      expect(/tu es|es-tu|et toi|vous êtes/, "Спроси собеседника об учёбе.");
+    } else if (i === 2) expect(/vous/, "Попробуй обратиться на «вы».");
+    else if (i === 3) expect(/où|ou habites/, "Добавь вопрос со словом où.");
+    else if (i === 4) expect(/ça va|vas-tu|tu vas/, "Спроси, как дела.");
   }
-  if (j === 1)
-    popup(
-      title,
-      lead +
-        `<p>Послушай слова. Закрой перевод ладонью и вспомни значение. Скажи каждую фразу со своим примером.</p>${list.map(wordItem).join("")}${action("run:cards", "Карточки · " + list.length, "cards")}${undo}`,
-      true,
-    );
-  if (j === 2)
-    popup(
-      title,
-      lead +
-        `<p>Сначала нажми на динамик и попробуй узнать слово без текста. Затем выбери перевод. После ответа повтори вслух. Если голос недоступен, раскрой текст и потренируй чтение.</p>${action("run:sound", "Слушать и отвечать", "headphones")}${readBlock(w, true)}<h3 class="mt">Дополнительная практика</h3><p>Разбери минуту записи. Отметь три знакомых слова и повтори две реплики за диктором.</p>${refs}${undo}`,
-    );
-  if (j === 3)
-    popup(
-      title,
-      lead +
-        `<div class="advice">${draftPrompt(i, l)}</div>${phase !== 5 ? "<p>Цель недели · " + l.goal + "</p>" : ""}
- <details><summary>Посмотреть примеры</summary>${examples(i).map(modelLine).join("")}</details>
- <div class="read">
- <b>Проверь свою речь</b><p class="note">Запиши до двух минут и сравни с примером. Аудио остаётся на устройстве до закрытия задания.</p>
- <div id="recorder">${action("record", "Записать голос", "microphone", "secondary")}</div></div>
- <label>Мой ответ или заметки<textarea id="draft" lang="fr" maxlength="16000" rows="7" placeholder="Напиши текст или тезисы для устного ответа…">${esc(state.drafts[i])}</textarea></label>
- <div class="between"><small id="count"></small>${action("copy", "Копировать", "copy", "link")}</div>
- <p>Проверь себя. Есть ответ на каждый пункт задания? Можешь повторить основные мысли без текста? Если сомневаешься, скопируй ответ и отправь его на проверку в наш чат.</p>
- <label class="line"><input type="checkbox" id="self"> Я выполнил задание и проверил ответ</label>
- <div class="mt line wrap">${action("finish", "Завершить блок", "check")}${undo}</div>`,
-      true,
-    );
-  countDraft();
+  $("#feedbackDraft").textContent = missing.length
+    ? "Подсказки по ключевым словам. " + missing.join(" ")
+    : "Сверь свой ответ с заданием. Возможны разные правильные формулировки.";
+  $("#reviewDraft").hidden = false;
+  $("#reviewDraft").scrollIntoView({ block: "nearest" });
 }
 function countDraft() {
   if ($("#draft"))
@@ -400,17 +456,27 @@ function finish() {
     return toast("Сначала выполни задание и отметь самопроверку.");
   releaseRecording();
   state.done[taskId] ??= today();
+  if (i === 0 && state.introduction) {
+    if (taskId % 4 === 3) {
+      state.introduction = false;
+      state.introStep = 0;
+    } else state.introStep = route.indexOf(taskId % 4) + 1;
+  }
   save();
   tracking(false);
   render();
-  const n = parts(state, i),
-    next = n === 4 ? cursor(state) : i;
+  const reviewing = i === 0 && state.introduction && taskId % 4 !== 3,
+    n = reviewing ? route.indexOf(taskId % 4) + 1 : parts(state, i),
+    next = n === 4 && !reviewing ? cursor(state) : i;
+  const nextBlock = reviewing
+    ? route[route.indexOf(taskId % 4) + 1]
+    : currentPart(next);
   popup(
     "Готово",
-    `<div class="center">${tile(n === 4 ? "trophy" : "check", "mint")}<h2>${n === 4 ? "Урок завершён" : "Блок пройден"}</h2><p>Урок ${i + 1} · ${n} из 4 блоков</p>${meter(n, 4)}<div class="mt">${next < TOTAL ? action("task:" + next + ":" + currentPart(next), n === 4 ? "Следующий урок" : "К следующему блоку", "arrow-right") : action("exam", "К пробникам")}</div>${action("close", "Закончить на сегодня", "", "link")}</div>`,
+    `<div class="center">${tile(n === 4 ? "trophy" : "check", "mint")}<h2>${n === 4 && !reviewing ? "Урок завершён" : "Блок пройден"}</h2><p>Урок ${i + 1} · ${n} из 4 блоков</p>${meter(n, 4)}<div class="mt">${next < TOTAL ? action("task:" + next + ":" + nextBlock, n === 4 && !reviewing ? "Следующий урок" : "К следующему блоку", "arrow-right") : action("exam", "К пробникам")}</div>${action("close", "Закончить на сегодня", "", "link")}</div>`,
   );
 }
-function train(list, mode, limit = 12, shuffleList = true) {
+function train(list, mode, limit = 12, shuffleList = true, pool = list) {
   if (!list.length) {
     toast("Здесь пока нет слов. Выбери другую подборку.");
     return;
@@ -423,7 +489,8 @@ function train(list, mode, limit = 12, shuffleList = true) {
     index: 0,
     right: 0,
     waiting: false,
-    pool: list,
+    missed: [],
+    pool,
   };
   question();
 }
@@ -446,7 +513,7 @@ function question() {
   x.cur = mode;
   const reverse = mode === "reverse";
   let screen = "";
-  const reveal = `<div class="line justify">${sound(w.fr)}${sound(w.fr, true)}</div><details><summary>Показать текст</summary><b lang="fr">${esc(w.fr)}</b></details>`;
+  const reveal = `<div class="line justify">${sound(w.fr, false, "Послушать")}${sound(w.fr, true, "Послушать")}</div><details><summary>Показать текст</summary><b lang="fr">${esc(w.fr)}</b></details>`;
   const face = `<div class="big" lang="fr">${esc(reverse ? w.ru : w.fr)}</div>${reverse ? "" : sound(w.fr)}`;
   if (mode === "cards")
     screen =
@@ -456,7 +523,12 @@ function question() {
     const side = reverse ? "fr" : "ru";
     const distract = [
       ...new Set(
-        [...shuffle(x.pool), ...shuffle(lessons[w.w ?? wNow()].words)]
+        [
+          ...shuffle(x.pool),
+          ...(taskId == null && x.pool.length < 4
+            ? shuffle(lessons[w.w ?? wNow()].words)
+            : []),
+        ]
           .map((o) => o[side])
           .filter((t) => t !== w[side]),
       ),
@@ -486,7 +558,9 @@ function answer(ok, idx) {
   x.waiting = true;
   let w = x.list[x.index];
   if (ok) x.right++;
-  if (x.mode !== "gap") grade(state, w.id, ok);
+  else x.missed.push(w);
+  if (x.mode !== "gap" && !(x.mode === "cards" && taskId != null))
+    grade(state, w.id, ok);
   if (x.mode === "cards") log().cards++;
   else {
     log().tries++;
@@ -506,7 +580,7 @@ function answer(ok, idx) {
     (b) => (b.disabled = true),
   );
   $("#feedback").innerHTML =
-    `<div class="advice ${ok ? "" : "miss"}"><b>${ok ? "Верно" : x.mode === "gap" ? "Проверь правило" : "Вернёмся к этой фразе"}</b>${modelLine(w)}</div>${action("next", x.index + 1 === x.list.length ? "Результат" : "Дальше", "arrow-right")}`;
+    `<div class="advice ${ok ? "" : "miss"}"><b>${ok ? "Верно" : x.mode === "gap" ? "Проверь правило" : "Вернёмся к этой фразе"}</b>${!ok && x.mode === "gap" ? `<p>${esc(starters[Math.floor(taskId / 4)]?.explain || lessons[Math.floor(taskId / 24)].rule)}</p>` : ""}${modelLine(w)}</div>${action("next", x.index + 1 === x.list.length ? "Результат" : "Дальше", "arrow-right")}`;
   $("#feedback button:last-child")?.focus({ preventScroll: true });
   modal.scrollTop = modal.scrollHeight;
 }
@@ -515,12 +589,21 @@ function next() {
   if (!x?.waiting) return;
   if (++x.index < x.list.length) return question();
   tracking(false);
-  const pass =
-    x.mode === "exam"
-      ? x.right >= 8
-      : x.mode === "gap"
-        ? x.right === x.index
-        : true;
+  if (taskId != null && x.mode === "cards") {
+    popup(
+      "Проверка слов",
+      `<h2>Узнал ${x.right} из ${x.list.length}</h2><p>Теперь выбери перевод каждого выражения без подсказок. Пропущенные слова вернутся в конце.</p>${action("verifyWords", "Проверить слова", "arrow-right")}`,
+    );
+    return;
+  }
+  if (taskId != null && x.mode !== "exam" && x.missed.length) {
+    popup(
+      "Повторение",
+      `<h2>Разберём ошибки · ${x.missed.length}</h2><p>Повтори фразы вслух. Ещё раз проверим только то, что вызвало трудности.</p>${x.missed.map(modelLine).join("")}${action("retryMissed", "Исправить ошибки", "refresh")}`,
+    );
+    return;
+  }
+  const pass = x.mode !== "exam" || x.right >= 8;
   if (x.mode === "exam") {
     state.test[Math.floor(taskId / 24)] = Math.round((100 * x.right) / x.index);
     save();
@@ -612,6 +695,22 @@ async function recordVoice() {
   }
 }
 function actions(key, a, b, btn) {
+  if (key === "intro") return task(0, route[state.introStep ?? 0]);
+  if (key === "translations") {
+    const hide = !$("#vocabulary small").hidden;
+    $$("#vocabulary small").forEach((t) => (t.hidden = hide));
+    btn.textContent = hide ? "Показать перевод" : "Скрыть перевод";
+    return;
+  }
+  if (["piece", "checkLine", "clearLine"].includes(key))
+    return lineAction(key, +a, btn);
+  if (key === "role") return answerRole(+a, btn);
+  if (key === "compare") return compareDraft();
+  if (key === "verifyWords") return train(taskPool, "pick", taskPool.length);
+  if (key === "retryMissed") {
+    const x = exercise;
+    return train(x.missed, x.mode, x.missed.length, true, x.pool);
+  }
   if (key === "syncView") $("#syncbox").scrollIntoView({ block: "center" });
   if (key === "connect") connectSync();
   if (key === "pair" || key === "join") pairDevice(key === "pair", btn);
@@ -667,6 +766,21 @@ function actions(key, a, b, btn) {
     save();
     render();
   }
+  if (key === "questions")
+    return popup(
+      "Вопросы для начинающих",
+      questionGuide().replace("<details ", "<details open ") +
+        action("askDrill", "Вспомнить 6 вопросов", "messages"),
+    );
+  if (key === "askDrill")
+    return train(
+      qSteps.map(([, , fr, ru]) => ({
+        ...baseWords.find((x) => normalize(x.fr) === normalize(fr)),
+        fr,
+        ru,
+      })),
+      "write",
+    );
   if (key === "grammar") popup("Правила чтения", phonetics());
   if (key === "exam") exam();
   if (key === "notes")
@@ -697,22 +811,26 @@ function actions(key, a, b, btn) {
   if (key === "practice") {
     const k = $("#scope").value;
     const list =
-      k === "due"
-        ? reviewDue()
-        : k === "errors"
-          ? allWords().filter((o) => state.reviews[o.id]?.wrong)
-          : k === "marks"
-            ? allWords().filter((o) => state.marks.includes(o.id))
-            : k === "own"
-              ? state.custom
-              : k === "all"
-                ? baseWords.filter((o) => o.w <= wNow())
-                : baseWords.filter((o) => o.w === Number(k));
+      k === "current"
+        ? sessionWords(lNow())
+        : k === "recordings"
+          ? baseWords.filter((x) => x.w <= wNow() && isRecording(x.fr))
+          : k === "due"
+            ? reviewDue()
+            : k === "errors"
+              ? allWords().filter((o) => state.reviews[o.id]?.wrong)
+              : k === "marks"
+                ? allWords().filter((o) => state.marks.includes(o.id))
+                : k === "own"
+                  ? state.custom
+                  : k === "all"
+                    ? baseWords.filter((o) => o.w <= wNow())
+                    : baseWords.filter((o) => o.w === Number(k));
     train(list, a, 12, k !== "due");
   }
   if (key === "run") {
     const day = Math.floor(taskId / 4),
-      pool = sessionWords(day);
+      pool = a === "cards" ? taskPool : sessionWords(day);
     train(
       a === "gap" ? examples(day) : pool,
       a,
@@ -746,6 +864,7 @@ function actions(key, a, b, btn) {
   ) {
     range(4).forEach((n) => delete state.done[n]);
     state.introduction = false;
+    state.introStep = 0;
     save();
     modal.close();
   }
@@ -778,9 +897,10 @@ document.addEventListener("click", (e) => {
   const d = btn.dataset;
   if (d.say) return say(d.say, d.slow === "true", btn);
   if (d.char) {
-    let f = $("#inputAnswer");
+    let f = $("#inputAnswer") || $("#draft");
     f.setRangeText(d.char, f.selectionStart, f.selectionEnd, "end");
     f.focus();
+    f.dispatchEvent(new Event("input", { bubbles: true }));
     return;
   }
   if (d.action) {
@@ -796,6 +916,8 @@ document.addEventListener("input", (e) => {
   }
   if (e.target.id === "draft") {
     state.drafts[Math.floor(taskId / 4)] = e.target.value;
+    $("#reviewDraft").hidden = true;
+    $("#self").checked = false;
     countDraft();
     save();
   }
@@ -851,6 +973,10 @@ document.addEventListener("submit", (e) => {
   }
   if (id === "prefs") {
     if (!v("name")) return toast("Введи имя");
+    voiceId = v("voice") || "";
+    try {
+      localStorage.setItem("parlons:voice", voiceId);
+    } catch {}
     Object.assign(state, {
       name: v("name"),
       start: Date.parse(v("start")) / DAY,

@@ -916,7 +916,7 @@ dialog.wide {
 #pairCode strong {
   font-size: 24px;
   font-variant-numeric: tabular-nums;
-  letter-spacing: .1em;
+  letter-spacing: 0.1em;
 }
 .advice {
   background: var(--soft);
@@ -1585,4 +1585,98 @@ dialog #toast.visible {
 }
 .summary .between span {
   overflow-wrap: anywhere;
+}
+.audio:not(.real):not(.playing) {
+  background: var(--pale);
+  color: var(--muted);
+}
+.voiceLegend {
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.tokens {
+  margin: 14px 0;
+}
+.tokens .secondary {
+  padding: 8px 13px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  height: auto;
+}
+.tokens button:disabled {
+  opacity: 0.4;
+}
+#puzzle,
+#rehearsal {
+  padding-bottom: 8px;
+}
+#puzzle p,
+#rehearsal p {
+  margin-top: 5px;
+}
+#sources {
+  max-height: 250px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.restart {
+  margin-bottom: 16px;
+  gap: 6px;
+  font-size: 14px;
+}
+.inner details.grow {
+  margin-top: 0;
+}
+.inner details[open] summary {
+  margin-bottom: 8px;
+}
+#attempt [hidden],
+.inner [hidden] {
+  display: none !important;
+}
+#attempt .letters {
+  justify-content: flex-start;
+}
+#attempt,
+#feedbackDraft,
+#afterPuzzle,
+#reviewDraft,
+#rehearsal {
+  scroll-margin: 78px;
+}
+#feedbackDraft,
+#lineResult,
+#roleResult {
+  color: var(--warn);
+}
+#reviewDraft {
+  padding-top: 12px;
+}
+#voiceChoice,
+.inner label {
+  min-width: 0;
+  max-width: 100%;
+}
+#puzzle .tokens .secondary {
+  max-width: 100%;
+}
+
+.guide {
+  margin: 16px 0;
+  background: var(--pale);
+  padding: 14px 16px;
+  border-radius: 14px;
+}
+.guide > summary {
+  font-weight: 600;
+}
+.guide section {
+  margin-top: 19px;
+}
+.inner .guide p {
+  margin: 5px 0;
+}
+.inner .guide .row {
+  padding: 9px 0 14px;
 }
