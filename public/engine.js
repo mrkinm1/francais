@@ -34,6 +34,8 @@ const fresh = () => ({
   done: {},
   logs: {},
   reviews: {},
+  bank: {},
+  dailies: {},
   drafts: {},
   marks: [],
   skills: {},
@@ -159,6 +161,39 @@ function validate(s) {
   if (
     ![s.custom, s.marks, s.exams].every(Array.isArray) ||
     ![s.done, s.logs, s.reviews, s.test, s.drafts].every(obj)
+  )
+    return false;
+  const knownDay = (n) => Number.isInteger(n) && n >= 18262 && n <= 50000;
+  if (
+    s.bank !== undefined &&
+    (!obj(s.bank) ||
+      !Object.entries(s.bank).every(
+        ([id, n]) => /^\d+-\d+$/.test(id) && (n === 0 || knownDay(n)),
+      ))
+  )
+    return false;
+  if (
+    s.dailies !== undefined &&
+    (!obj(s.dailies) ||
+      !Object.entries(s.dailies).every(
+        ([day, r]) =>
+          knownDay(+day) &&
+          String(+day) === day &&
+          obj(r) &&
+          Array.isArray(r.ids) &&
+          Array.isArray(r.marks) &&
+          r.ids.length >= 1 &&
+          r.ids.length <= 8 &&
+          r.ids.length === r.marks.length &&
+          new Set(r.ids).size === r.ids.length &&
+          r.ids.every(
+            (id) =>
+              typeof id === "string" &&
+              /^\d+-\d+$/.test(id) &&
+              s.bank?.[id] > 0,
+          ) &&
+          r.marks.every((v) => [-1, 0, 1, 2].includes(v)),
+      ))
   )
     return false;
   if (

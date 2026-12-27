@@ -69,6 +69,8 @@ try {
     if (p === pc)
       await p.evaluate(() => {
         state.hours = 12;
+        delete state.bank;
+        delete state.dailies;
         state.introduction = true;
         for (let j = 0; j <= 4; j++) state.done[j] = today();
         state.marks = ["0-3"];
@@ -116,6 +118,8 @@ try {
   assert.equal(await phone.evaluate(() => parts(state, 1)), 1);
   await phone.context().setOffline(true);
   await phone.evaluate(() => {
+    state.bank = { "0-14": today(), "0-15": today(), "1-6": 0 };
+    state.dailies = { [today()]: { ids: ["0-14", "0-15"], marks: [-1, 1] } };
     state.done[5] = today();
     state.drafts["1"] = "Salut";
     log().seconds += 100;
@@ -124,6 +128,8 @@ try {
     save();
   });
   await pc.evaluate(async () => {
+    state.bank = { "0-14": today(), "0-15": today(), "1-6": today() };
+    state.dailies = { [today()]: { ids: ["0-15", "0-14"], marks: [0, -1] } };
     state.done[6] = today();
     state.drafts["1"] = "Bonjour";
     log().seconds += 5;
@@ -136,6 +142,8 @@ try {
   await pc.evaluate(() => syncNow());
   for (const p of [phone, pc]) {
     assert.equal(await p.evaluate(() => parts(state, 1)), 3);
+    assert.equal(await p.evaluate(() => admitted(state).length), 3);
+    assert.equal(await p.evaluate(() => dailyCount(state.dailies[today()])), 1);
     assert.equal(await p.evaluate(() => seconds(today())), 345);
     assert.equal(await p.evaluate(() => state.marks.length), 3);
     assert(
@@ -162,6 +170,16 @@ try {
     assert.equal(await p.evaluate(() => seconds(today())), 365);
     assert.equal(await p.evaluate(() => Object.keys(state.done).length), 9);
   }
+  await phone.click("[data-action=daily]");
+  await phone.fill("#inputAnswer", "un étudiant");
+  await phone.click("#dictationForm .primary");
+  await phone.evaluate(() => syncNow());
+  await pc.evaluate(() => syncNow());
+  assert.equal(
+    await pc.evaluate(() => passedDaily(state.dailies[today()])),
+    true,
+  );
+  assert.equal(await pc.evaluate(() => dailyScore(state.dailies[today()])), 1);
   assert.deepEqual(errors, []);
   const saved = await db.query("SELECT revision,payload FROM parlons_progress");
   assert(!JSON.stringify(saved.rows).includes(secret));

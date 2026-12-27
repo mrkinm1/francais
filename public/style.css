@@ -1680,3 +1680,45 @@ dialog #toast.visible {
 .inner .guide .row {
   padding: 9px 0 14px;
 }
+
+.dailyPanel {
+  padding-block: 3px;
+}
+.dailyPanel .row {
+  padding-block: 15px;
+}
+.dailyPanel .grow {
+  min-width: 0;
+}
+.deckIntro {
+  background: var(--pale);
+  padding: 17px;
+  border-radius: 16px;
+  margin: 12px 0;
+}
+.deckIntro h3 {
+  margin-top: 12px;
+  color: var(--accent);
+}
+.deckIntro p {
+  margin: 8px 0 14px;
+}
+.deckIntro .note {
+  margin: 10px 0 0;
+}
+.dictDay {
+  margin-top: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dailySound .audio {
+  width: 56px;
+  height: 56px;
+}
+#dictationForm .link {
+  display: block;
+  margin: 10px auto 0;
+}
+#dictationForm input {
+  text-align: center;
+}

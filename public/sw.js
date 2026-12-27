@@ -1,11 +1,13 @@
-const CACHE='parlons-55b5a99f57e67f';
+const CACHE='parlons-5329011715c31a';
 const files = [
   "./",
   "./index.html",
   "./style.css",
   "./icons.js",
   "./app.js",
-  "./study.js","./sync.js",
+  "./daily.js",
+  "./study.js",
+  "./sync.js",
   "./course.js",
   "./texts.js",
   "./engine.js",

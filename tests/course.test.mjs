@@ -68,7 +68,7 @@ test("repetition ignores same-day repeats, retries mistakes", () => {
   assert.equal(normalize("  ÇA va ? "), "ça va");
 });
 
-const pathCode = ["voices", "path", "study"]
+const pathCode = ["voices", "path", "daily", "study"]
   .map((x) => read("public/" + x + ".js", "utf8"))
   .join("\n")
   .split("function tracking(")[0];
@@ -80,12 +80,19 @@ const {
   recordings,
   alphabet,
   qSteps,
+  deck,
+  upcoming,
+  admitted,
+  studying,
+  dailyIds,
+  passedDaily,
+  mergeDaily,
   words,
 } = Function(
   code +
     "\n" +
     pathCode +
-    "\nreturn {termsOf,asLines,assignment,examples,recordings,alphabet,qSteps,words:baseWords}",
+    "\nreturn {termsOf,asLines,assignment,examples,recordings,alphabet,qSteps,deck,upcoming,admitted,studying,dailyIds,passedDaily,mergeDaily,words:baseWords}",
 )();
 test("312 lessons only test introduced lines and weekly vocabulary", () => {
   assert.equal(new Set(words.map((w) => w.id)).size, words.length);
@@ -155,4 +162,41 @@ test("human recordings include introductory cards, all letters and guided questi
     words.length,
     "dictionary entries",
   );
+});
+
+test("daily dictation grows only by explicit choices and rotates five-card batches", () => {
+  const s = fresh(),
+    d = today(),
+    cards = deck();
+  assert(cards.length > 400);
+  assert.equal(new Set(cards.map((w) => normalize(w.fr))).size, cards.length);
+  assert(cards.every((w) => recordings.has(normalize(w.fr))));
+  assert.deepEqual(upcoming(s), cards.slice(0, 5));
+  grade(s, cards[4].id, true);
+  assert.deepEqual(dailyIds(s, d), []);
+  s.bank[cards[0].id] = 0;
+  assert.equal(studying(s).length, 1);
+  for (const w of cards.slice(1, 5)) s.bank[w.id] = d;
+  assert.deepEqual(upcoming(s), cards.slice(5, 10));
+  assert.equal(admitted(s).length, 4);
+  assert(!dailyIds(s, d).includes(cards[0].id));
+  for (const w of cards.slice(5, 15)) s.bank[w.id] = d;
+  const ids = dailyIds(s, d);
+  assert.equal(ids.length, 8);
+  const a = { ids, marks: ids.map(() => 1) };
+  a.marks[0] = -1;
+  assert(!passedDaily(a));
+  const b = { ids, marks: ids.map(() => 0) };
+  b.marks[0] = 2;
+  s.dailies[d] = mergeDaily(a, b);
+  assert(passedDaily(s.dailies[d]));
+  assert(validate(s));
+  assert.equal(new Set([...ids, ...dailyIds(s, d + 1)]).size, 14);
+  assert(dailyIds(s, d + 1).includes(ids[0]));
+  delete s.bank[ids[0]];
+  assert(!validate(s));
+  delete s.bank;
+  delete s.dailies;
+  assert(validate(s));
+  assert.equal(upcoming(s).length, 5);
 });

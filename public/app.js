@@ -233,7 +233,8 @@ function dashboard() {
  <h2>${p.status === 4 ? "Программа пройдена" : lessonTitle(i)}</h2><p>${p.status === 4 ? "Проверь себя на пробном экзамене" : lessonSub(i)}</p>
  <div class="heroFoot">${p.status === 4 ? action("exam", "К экзаменам", "arrow-right") : action("task:" + i + ":" + j, done ? "Продолжить" : "Начать урок", "arrow-right")}<span>${ico("clock", 18)} ${duration(i, j)} мин</span></div></div></section>
  <div class="columns"><div>
- <section class="box todayPlan"><div class="between"><h2>План на сегодня</h2><span class="subcount">${done} из 4</span></div>${taskList(i)}
+ ${dayPanel()}
+ <section class="box todayPlan mt"><div class="between"><h2>План на сегодня</h2><span class="subcount">${done} из 4</span></div>${taskList(i)}
  <div class="between foot"><span>${ico("clock", 17)} ${mins(range(4).reduce((sum, k) => sum + duration(i, k), 0))} всего</span>${action("go:plan", "Вся программа", "arrow-right", "link")}</div></section>
  ${reviewDue().length ? `<section class="box mt between"><b>К повторению · ${reviewDue().length}</b>${action("due", "Повторить", "cards", "secondary")}</section>` : ""}</div>
  <div class="stack"><section class="box"><div class="between"><h2>Темп обучения</h2>${iconBtn("go:stats", "arrow-up-right", "Открыть статистику")}</div>${headerPace(p)}${p.status >= 2 ? `<p class="note">${p.tip}</p>` : ""}${activity()}</section>
@@ -405,16 +406,24 @@ function dictionary() {
     `
  <section class="box"><div class="line controls"><label class="search">${ico("search")}<input type="search" id="search" value="${esc(term)}" placeholder="Поиск на двух языках" aria-label="Поиск по словарю"></label>
  ${action("newword", "Добавить", "plus", "secondary")}</div>
- <div class="tabs">${["", "Актуальные", "Записи", "Избранное", "Ошибки", "Мои", "A1", "A2", "B1", "B2", "Экзамен"].map((f, i) => action("filter:" + f, f || "Все слова", "", "tab " + (filter === f ? "on" : ""))).join("")}</div>
+ <div class="tabs">${["", "Новые слова", "Для диктанта", "Актуальные", "Записи", "Избранное", "Ошибки", "Мои", "A1", "A2", "B1", "B2", "Экзамен"].map((f, i) => action("filter:" + f, f || "Все слова", "", "tab " + (filter === f ? "on" : ""))).join("")}</div>
  <div id="results"></div></section>`
   );
 }
 let limit = 32;
 function filtered() {
-  return allWords()
+  const list =
+    filter === "Для диктанта"
+      ? admitted(state)
+      : filter === "Новые слова"
+        ? upcoming(state)
+        : allWords();
+  return list
     .filter(
       (a) =>
         !filter ||
+        filter === "Для диктанта" ||
+        filter === "Новые слова" ||
         filter === a.level ||
         (filter === "Записи" && isRecording(a.fr)) ||
         (filter === "Избранное" && state.marks.includes(a.id)) ||
@@ -424,9 +433,24 @@ function filtered() {
     .filter((a) => plain(a.fr + " " + a.ru).includes(plain(term)));
 }
 function wordResults() {
+  if (filter === "Новые слова" && !term) {
+    $("#results").innerHTML = newDeckView();
+    return;
+  }
+  if (filter === "Для диктанта" && !term && !admitted(state).length) {
+    $("#results").innerHTML =
+      "<p>Список пока пуст. Открой карточку, посмотри перевод и нажми «В диктант».</p>" +
+      action("newDeck", "Новые слова", "cards");
+    return;
+  }
   let items = filtered();
+  const dailyButton =
+    filter === "Для диктанта"
+      ? action("daily", "Диктант дня", "headphones", "secondary")
+      : "";
   $("#results").innerHTML = items.length
-    ? `<div class="between"><small>Найдено · ${items.length}</small>${action("selected", "Тренировать", "player-play", "link")}</div>` +
+    ? dailyButton +
+      `<div class="between"><small>Найдено · ${items.length}</small>${action("selected", "Тренировать", "player-play", "link")}</div>` +
       items.slice(0, limit).map(wordItem).join("") +
       (items.length > limit
         ? action("more", "Показать ещё", "", "secondary")
@@ -443,12 +467,19 @@ function practice() {
   return (
     pageTop("Практика", "Выбери режим и тему тренировки") +
     `
- <section class="box"><div class="line controls"><label for="scope">Слова для практики</label><select id="scope"><option value="current" selected>Урок ${lNow() + 1} · Только его слова</option><option value="recordings">Только записи дикторов</option><option value="due">К повторению · ${reviewDue().length}</option><option value="errors">Мои ошибки</option><option value="marks">Избранное</option><option value="own">Добавленные мной</option><option value="all">Все пройденные недели</option>${lessons.map((l, i) => `<option value="${i}">${i + 1} · ${l.title}</option>`).join("")}</select></div>
+ ${dayPanel()}
+ <section class="box mt"><div class="line controls"><label for="scope">Слова для практики</label><select id="scope"><option value="current" selected>Урок ${lNow() + 1} · Только его слова</option><option value="first15">Первые 15 слов · Повторение</option><option value="bank">Для диктанта · ${admitted(state).length}</option><option value="recordings">Только записи дикторов</option><option value="due">К повторению · ${reviewDue().length}</option><option value="errors">Мои ошибки</option><option value="marks">Избранное</option><option value="own">Добавленные мной</option><option value="all">Все пройденные недели</option>${lessons.map((l, i) => `<option value="${i}">${i + 1} · ${l.title}</option>`).join("")}</select></div>
  ${[
    ["cards", "Карточки", "Вспомни перевод и оцени себя", "cards", "mint"],
    ["pick", "Выбери перевод", "Четыре варианта ответа", "list-check", "sand"],
    ["sound", "На слух", "Распознай французскую речь", "headphones", "lilac"],
-   ["spell", "Диктант", "Запиши то, что услышишь", "pencil", "sky"],
+   [
+     "spell",
+     "Свободный диктант",
+     "Тренировка без зачёта за день",
+     "pencil",
+     "sky",
+   ],
    [
      "write",
      "Переведи на французский",
@@ -484,8 +515,8 @@ function skillReport() {
     .sort((a, b) => a.hit / a.n - b.hit / b.n)[0];
   const focus = weakest && weakest.hit / weakest.n < 0.8;
   return `<section class="box"><h2>Точность по навыкам</h2>${data.map((x) => `<div class="mt"><div class="between"><b>${x.t}</b><small>${x.n ? x.hit + " из " + x.n + " · " + Math.round((x.hit / x.n) * 100) + "%" : "Нет ответов"}</small></div>${meter(x.hit, x.n || 1)}</div>`).join("")}
- <p class="note">${focus ? "В разделе «" + weakest.t + "» точность ниже 80%. Удели ему 10 минут до следующего урока." : weakest ? "В проверенных разделах точность от 80%. Попробуй диктант на незнакомой теме." : "После пяти ответов в одном режиме здесь появится рекомендация. Самооценка карточек не учитывается."}</p>
- ${action("focus:" + (focus ? weakest.id : "spell"), focus ? "Потренироваться" : "Начать диктант", "arrow-right", "link")}</section>`;
+ <p class="note">${focus ? "В разделе «" + weakest.t + "» точность ниже 80%. Удели ему 10 минут до следующего урока." : weakest ? "В проверенных разделах точность от 80%. Закрепи слова в диктанте дня." : "После пяти ответов в одном режиме здесь появится рекомендация. Самооценка карточек не учитывается."}</p>
+ ${action(focus && weakest.id !== "spell" ? "focus:" + weakest.id : "daily", focus ? "Потренироваться" : "Диктант дня", "arrow-right", "link")}</section>`;
 }
 function statsPage() {
   const p = progress(state),
@@ -527,7 +558,7 @@ function statsPage() {
  <div class="columns"><div class="stack"><section class="box"><div class="between"><h2>Минуты за неделю</h2>${iconBtn("time", "plus", "Учесть занятие вручную", "bordered")}</div>
  <div class="chart">${graph.map((m, k) => `<div><small>${m}</small><div><i style="height:${(m / peak) * 100}%"></i></div><small>${"Пн Вт Ср Чт Пт Сб Вс".split(" ")[k]}</small></div>`).join("")}</div>
  <p class="note">Засчитывается активное время в уроках и тренировках. Время внешних видео или занятий с преподавателем добавь вручную.</p>${action("time", "Учесть время", "plus", "link")}</section>
- ${skillReport()}<section class="box"><h2>Результаты DELF B2</h2>
+ ${dailyReport()}${skillReport()}<section class="box"><h2>Результаты DELF B2</h2>
  ${
    state.exams.length
      ? state.exams

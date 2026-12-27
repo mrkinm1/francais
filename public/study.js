@@ -192,6 +192,7 @@ window.addEventListener("pagehide", () => {
 });
 setInterval(tick, 1000);
 modal.addEventListener("close", () => {
+  resetDailyUI();
   releaseRecording();
   if (modal.contains($("#toast"))) document.body.append($("#toast"));
   tracking(false);
@@ -225,6 +226,7 @@ function knownWords(i) {
 function task(i, j) {
   stopAudio();
   releaseRecording();
+  if (needsDaily(i, j)) return requireDaily(i, j);
   taskId = i * 4 + j;
   exercise = null;
   tracking(true);
@@ -455,6 +457,11 @@ function finish() {
   if (taskId % 4 === 3 && !$("#self")?.checked)
     return toast("Сначала выполни задание и отметь самопроверку.");
   releaseRecording();
+  if (needsDaily(i, taskId % 4)) return requireDaily(i, taskId % 4, true);
+  creditTask();
+}
+function creditTask() {
+  const i = Math.floor(taskId / 4);
   state.done[taskId] ??= today();
   if (i === 0 && state.introduction) {
     if (taskId % 4 === 3) {
@@ -503,6 +510,17 @@ const modeNames = {
   spell: "Диктант",
   pick: "Выбери перевод",
 };
+function typingForm(form) {
+  return `<form id="${form}"><input type="text" lang="fr" id="inputAnswer" aria-label="Ответ по-французски" required autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Твой ответ"><div class="letters">${[..."àâçéèêëîïôùûüœ’"].map((c) => `<button type="button" data-char="${c}">${c}</button>`).join("")}</div><button class="primary">Проверить</button>${form === "dictationForm" ? '<button type="button" class="link" data-action="dailySkip">Не помню</button>' : ""}</form>`;
+}
+function recordAttempt(mode, ok) {
+  log().tries++;
+  if (ok) log().right++;
+  state.skills ??= {};
+  const skill = (state.skills[mode] ??= { hit: 0, n: 0 });
+  skill.n++;
+  if (ok) skill.hit++;
+}
 function question() {
   stopAudio();
   const x = exercise,
@@ -544,8 +562,7 @@ function question() {
         ? reveal
         : mode === "gap"
           ? `<div class="big" lang="fr">${esc(w.hole)}</div><p>${esc(w.ru)}</p>`
-          : `<div class="big">${esc(w.ru)}</div>`) +
-      `<form id="checkForm"><input type="text" lang="fr" id="inputAnswer" aria-label="Ответ по-французски" required autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Твой ответ"><div class="letters">${[..."àâçéèêëîïôùûüœ’"].map((c) => `<button type="button" data-char="${c}">${c}</button>`).join("")}</div><button class="primary">Проверить</button></form>`;
+          : `<div class="big">${esc(w.ru)}</div>`) + typingForm("checkForm");
   }
   popup(
     modeNames[x.mode],
@@ -562,14 +579,7 @@ function answer(ok, idx) {
   if (x.mode !== "gap" && !(x.mode === "cards" && taskId != null))
     grade(state, w.id, ok);
   if (x.mode === "cards") log().cards++;
-  else {
-    log().tries++;
-    if (ok) log().right++;
-    state.skills ??= {};
-    const skill = (state.skills[x.mode] ??= { hit: 0, n: 0 });
-    skill.n++;
-    if (ok) skill.hit++;
-  }
+  else recordAttempt(x.mode, ok);
   save();
   $$(".choices button").forEach((b, k) => {
     b.disabled = true;
@@ -695,6 +705,7 @@ async function recordVoice() {
   }
 }
 function actions(key, a, b, btn) {
+  if (dailyAction(key, a) !== false) return;
   if (key === "intro") return task(0, route[state.introStep ?? 0]);
   if (key === "translations") {
     const hide = !$("#vocabulary small").hidden;
@@ -743,6 +754,7 @@ function actions(key, a, b, btn) {
   if (key === "finish") finish();
   if (key === "filter") {
     filter = a;
+    if (a === "Новые слова" || a === "Для диктанта") term = "";
     limit = 32;
     render();
   }
@@ -796,7 +808,10 @@ function actions(key, a, b, btn) {
         )
         .join("") || "<p>Здесь появятся твои тексты из четвёртых блоков.</p>",
     );
-  if (key === "selected") train(filtered(), "cards");
+  if (key === "selected") {
+    if (filter === "Новые слова") return startNew(filtered());
+    train(filtered(), "cards");
+  }
   if (key === "focus") {
     if (a === "gap") task(wNow() * 6 + 1, 0);
     else if (a === "exam") task(wNow() * 6 + 5, 0);
@@ -811,22 +826,26 @@ function actions(key, a, b, btn) {
   if (key === "practice") {
     const k = $("#scope").value;
     const list =
-      k === "current"
-        ? sessionWords(lNow())
-        : k === "recordings"
-          ? baseWords.filter((x) => x.w <= wNow() && isRecording(x.fr))
-          : k === "due"
-            ? reviewDue()
-            : k === "errors"
-              ? allWords().filter((o) => state.reviews[o.id]?.wrong)
-              : k === "marks"
-                ? allWords().filter((o) => state.marks.includes(o.id))
-                : k === "own"
-                  ? state.custom
-                  : k === "all"
-                    ? baseWords.filter((o) => o.w <= wNow())
-                    : baseWords.filter((o) => o.w === Number(k));
-    train(list, a, 12, k !== "due");
+      k === "first15"
+        ? deck().slice(0, 15)
+        : k === "bank"
+          ? admitted(state)
+          : k === "current"
+            ? sessionWords(lNow())
+            : k === "recordings"
+              ? baseWords.filter((x) => x.w <= wNow() && isRecording(x.fr))
+              : k === "due"
+                ? reviewDue()
+                : k === "errors"
+                  ? allWords().filter((o) => state.reviews[o.id]?.wrong)
+                  : k === "marks"
+                    ? allWords().filter((o) => state.marks.includes(o.id))
+                    : k === "own"
+                      ? state.custom
+                      : k === "all"
+                        ? baseWords.filter((o) => o.w <= wNow())
+                        : baseWords.filter((o) => o.w === Number(k));
+    train(list, a, k === "first15" ? 15 : 12, k !== "due");
   }
   if (key === "run") {
     const day = Math.floor(taskId / 4),
@@ -964,6 +983,7 @@ document.addEventListener("submit", (e) => {
     id = form.id,
     fd = new FormData(form),
     v = (k) => fd.get(k)?.trim();
+  if (id === "dictationForm") return submitDaily();
   if (id === "checkForm") {
     const w = exercise.list[exercise.index];
     const input = $("#inputAnswer").value;
@@ -1020,6 +1040,13 @@ if ("serviceWorker" in navigator && location.protocol !== "file:")
   navigator.serviceWorker
     .register("./sw.js")
     .catch(() => toast("Офлайн-режим недоступен. Проверь подключение."));
+let visibleDay = today();
+setInterval(() => {
+  if (!document.hidden && !modal.open && today() !== visibleDay) {
+    visibleDay = today();
+    if (["home", "stats", "train"].includes(page)) render();
+  }
+}, 15000);
 if (storageOK) save();
 else toast("Хранилище недоступно. Сохрани копию перед выходом.");
 nav();

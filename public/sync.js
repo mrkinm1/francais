@@ -59,6 +59,10 @@ function mergeState(base, l, r) {
     x === y ? x : [x, y].filter(Boolean).join("\n\n— Другой вариант —\n\n"),
   );
   out.test = combineMap(base.test, l.test, r.test);
+  out.bank = combineMap(base.bank, l.bank, r.bank, (a, b) =>
+    Math.max(a || 0, b || 0),
+  );
+  out.dailies = combineMap(base.dailies, l.dailies, r.dailies, mergeDaily);
   out.reviews = combineMap(base.reviews, l.reviews, r.reviews, (x, y) => {
     if (!x || !y) return x || y;
     if (x.last === y.last) return x.wrong ? x : y;
@@ -229,6 +233,7 @@ async function syncNow(manual = false, token = syncToken) {
             Object.keys(state.done).some(
               (k) => !state.introduction || Number(k) >= 4,
             ) ||
+            Object.keys(state.bank || {}).length ||
             Object.keys(state.logs).length ||
             state.custom.length ||
             state.marks.length ||

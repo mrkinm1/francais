@@ -45,6 +45,24 @@ try {
     timeout: 15000,
   });
   await ss("mobile");
+  await nav("words");
+  await act("filter:Новые слова");
+  await ss("new-tab");
+  assert.equal(await p.locator("#results .row .audio.real").count(), 5);
+  await act("learnNew");
+  await act("newFlip");
+  await ss("new-flip");
+  assert.equal(await p.evaluate(() => admitted(state).length), 0);
+  await act("newDecision:0");
+  for (let n = 0; n < 4; n++) {
+    await act("newFlip");
+    await act("newDecision:1");
+  }
+  await close();
+  await act("filter:Для диктанта");
+  assert.equal(await p.locator("#results .row").count(), 4);
+  assert.equal(await p.evaluate(() => upcoming(state)[0].fr), "un cours");
+  await nav("home");
   const solve = async () => {
     const n = await p.evaluate(() => exercise.list.length);
     for (let i = 0; i < n; i++) {
@@ -119,6 +137,49 @@ try {
     await act("finish");
     await close();
     await act("task:" + i + ":3");
+    if (i === 0) {
+      assert.equal(await p.locator("#draft").count(), 0);
+      await act("startDaily");
+      await p.waitForFunction(() => activeAudio.currentTime > 0);
+      assert.equal(
+        await p.evaluate(() => state.dailies[today()].ids.length),
+        4,
+      );
+      assert.equal(
+        await p.evaluate(() => state.dailies[today()].ids.includes("0-14")),
+        false,
+      );
+      await ss("day-dictation");
+      await act("dailySkip");
+      await act("dailyNext");
+      await close();
+      await p.reload();
+      await act("newDeck");
+      await act("learnLater");
+      await act("newFlip");
+      await act("newDecision:1");
+      await close();
+      assert.equal(await p.evaluate(() => admitted(state).length), 5);
+      await act("task:0:3");
+      for (let j = 0; j < 4; j++) {
+        assert.equal(await p.locator("#dictationForm").count(), 1);
+        assert.equal(
+          await p.evaluate(() => state.dailies[today()].ids.length),
+          4,
+        );
+        await p.fill(
+          "#inputAnswer",
+          await p.evaluate(() => deck().find((x) => x.id === dailyTurn.id).fr),
+        );
+        await click("#dictationForm .primary");
+        await act("dailyNext");
+      }
+      assert.equal(
+        await p.evaluate(() => dailyScore(state.dailies[today()])),
+        3,
+      );
+      await act("dailyReturn");
+    }
     await ss("draft-" + i);
     const turns = await p.evaluate((i) => assignment(i).scene.length, i);
     for (let k = 0; k < turns; k++) {
@@ -157,6 +218,7 @@ try {
   };
   await walk(0);
   await walk(1);
+  await ss("day-done");
   await nav("words");
   await ss("dict");
   await p.fill("#search", "bonjour");
@@ -248,6 +310,44 @@ try {
     return { bad, count: baseWords.length };
   });
   assert.deepEqual(check.bad, []);
+  await p.evaluate(() => modal.close());
+  await p.waitForFunction(() => !modal.open && taskId == null);
+  await p.clock.setFixedTime(new Date(Date.now() + 86400000));
+  await nav("home");
+  await act("daily");
+  await act("startDaily");
+  assert.equal(await p.evaluate(() => state.dailies[today()].ids.length), 5);
+  assert.equal(
+    await p.evaluate(() => passedDaily(state.dailies[today()])),
+    false,
+  );
+  await p.waitForFunction(() => activeAudio.currentTime > 0);
+  assert(await p.evaluate(() => validate(state)));
+  await close();
+  await p.evaluate(() => {
+    state = fresh();
+    state.done = { 0: today(), 1: today(), 2: today() };
+    render();
+  });
+  await act("task:0:3");
+  assert.equal(await p.locator("[data-action=startDaily]").count(), 0);
+  for (let batch = 0; batch < 3; batch++) {
+    await click("#modal [data-action=learnNew]");
+    for (let n = 0; n < 5; n++) {
+      await act("newFlip");
+      assert(await p.locator("#newMeaning .advice [lang=fr]").isVisible());
+      await act("newDecision:1");
+    }
+  }
+  assert.equal(await p.evaluate(() => admitted(state).length), 15);
+  await click("#modal [data-action=daily]");
+  await act("startDaily");
+  assert.equal(await p.evaluate(() => state.dailies[today()].ids.length), 8);
+  assert(
+    await p.evaluate(() =>
+      state.dailies[today()].ids.every((id) => firstFifteen.has(id)),
+    ),
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Passed workflow for mobile, backup, offline, all lessons",
