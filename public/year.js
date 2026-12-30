@@ -566,6 +566,36 @@ function essayPlan(i, hours = state.hours) {
   return { level, full, min, talk, tests };
 }
 
+// Reserve the full exam times first. Share the remaining weekly budget
+// between study days. A short weekly setting cannot shrink an official paper.
+function blockMinutes(i, hours) {
+  const { w, d } = syllabus[i];
+  const base = Math.round(hours * 10);
+  const mockWeek = essayPlan(w * 6 + 5, hours).tests;
+  const p = essayPlan(i, hours);
+  if (p.tests) return [15, 10, 15, 200];
+  let total = base;
+  if (mockWeek) {
+    const available = base * 6 - 240;
+    const writingDay = Math.max(100, Math.floor(available / 5));
+    const remaining = Math.max(4 * 55, available - writingDay);
+    const day = d < 3 ? d : d - 1;
+    total =
+      d === 3
+        ? writingDay
+        : Math.floor(remaining / 4) + Number(day < remaining % 4);
+  }
+  if (p.full) {
+    const production = 60 + Math.ceil(p.talk / 60);
+    const rest = Math.max(32, total - production);
+    const vocab = Math.round(rest * 0.38),
+      grammar = Math.floor((rest - vocab) / 2);
+    return [grammar, vocab, rest - grammar - vocab, production];
+  }
+  const blocks = [0.22, 0.28, 0.22].map((p) => Math.round(total * p));
+  return [...blocks, total - blocks.reduce((a, b) => a + b, 0)];
+}
+
 // Weekly production briefs use a new context and an oral follow-up.
 const weeklyBriefs =
   `Ты в общем чате студентов. Представься, напиши, что у тебя есть книга и компьютер. Спроси, студент ли собеседник и есть ли у него преподаватель. Ответь за него вслух.

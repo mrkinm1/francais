@@ -214,7 +214,7 @@ const year = Function(
   code +
     "\n" +
     pathCode +
-    "\nreturn {range,syllabus,sessionWords,workload,unseen,firstCheck,quizKeys,framesFor,resolveWork,notebook,transfer,essayPlan,essayCheck,contexts,scenes,essayBrief,weeklyBriefs}",
+    "\nreturn {range,syllabus,sessionWords,workload,unseen,firstCheck,quizKeys,framesFor,resolveWork,notebook,transfer,essayPlan,essayCheck,contexts,scenes,essayBrief,weeklyBriefs,blockMinutes}",
 )();
 test("a full new active curriculum with 42 notebook items and 260 input contexts", () => {
   const { syllabus, notebook, scenes, contexts, transfer, sessionWords } = year;
@@ -278,6 +278,25 @@ test("all written tasks resolve to taught content, scores validate at light and 
   assert(year.workload(13).review > year.workload(11).review);
   assert(year.workload(13).drills > year.workload(11).drills);
   assert(year.workload(13).listen > year.workload(11).listen);
+});
+test("weekly timing reserves the full writing hour and both mock exams", () => {
+  for (const h of [10, 11, 12, 13, 16])
+    for (let w = 0; w < 52; w++) {
+      let sum = 0;
+      for (let d = 0; d < 6; d++) {
+        const i = w * 6 + d,
+          plan = year.essayPlan(i, h),
+          times = year.blockMinutes(i, h);
+        assert(
+          times.length === 4 &&
+            times.every((t) => Number.isInteger(t) && t > 0),
+        );
+        if (plan.full) assert(times[3] >= 60);
+        if (plan.tests) assert.equal(times[3], 200);
+        sum += times.reduce((a, b) => a + b, 0);
+      }
+      assert.equal(sum, 60 * h);
+    }
 });
 test("previous v1 course progress remains readable and unconfirmed words stay out of daily dictation", () => {
   const s = fresh();

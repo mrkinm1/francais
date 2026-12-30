@@ -2,7 +2,7 @@
 let work = null;
 function loadHint(h) {
   const v = workload(h);
-  return `На учебный день около ${h * 10} мин. До ${v.review} повторений, ${v.drills} заданий на грамматику, ${v.listen} на слух. В контрольной до ${v.test} заданий. Больше времени даёт больше практики и более длинное письмо. Начатый блок сохранит свои вопросы.`;
+  return `Обычный урок занимает около ${h * 10} мин. Повторение — до ${v.review} ${plural(v.review, ["слова", "слов", "слов"])}. Грамматика — ${v.drills}, на слух — ${v.listen}. В контрольной до ${v.test} заданий. Начатый блок сохранит свои вопросы. Для пробников время фиксировано. При небольшой нагрузке на них понадобится больше времени сверх плана.`;
 }
 function paperPanel() {
   const done = notebook.filter((t) => state.paper?.[t.id]).length;
@@ -536,7 +536,7 @@ function essayView(i) {
                 "Что бы вы изменили после этого опыта?",
               ],
             ][i % 6];
-  return `<div id="workEssay"><div class="advice"><b>${p.full ? "Письмо DELF B2 · 60 мин" : "Своими словами"}</b><p>${esc(essayBrief(i))}</p><small>Письменно от ${p.min} сл. · вслух около ${aim}</small></div>
+  return `<div id="workEssay"><div class="advice"><b>${p.tests ? "Пробник DELF B2 · письмо 60 мин" : p.full ? "Письмо DELF B2 · 60 мин" : "Своими словами"}</b><p>${esc(essayBrief(i))}</p><small>Письменно от ${p.min} сл. · вслух около ${aim}</small></div>
  ${mockPanel(i)}
  <details><summary>Опоры, если застрял</summary><p>${esc(extraRules[w] || l.rule)}</p>${models.map(modelLine).join("")}<p class="note">Возьми две единицы из урока и используй их в новой ситуации.</p></details>
  ${p.full ? action("timer", "Запустить таймер на час", "clock", "link") : ""}<span id="clockRead"></span>

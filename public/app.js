@@ -106,11 +106,18 @@ let page = "home",
 function taskTitles(i) {
   const exam = i % 6 === 5,
     n = workload(state.hours),
-    size = sessionWords(i).length;
+    size = sessionWords(i).length,
+    examSize = state.rounds?.[i * 4]?.keys.length ?? n.test,
+    writing = essayPlan(i);
   return [
     [
       exam ? "Контрольная без подсказок" : "Грамматика в контексте",
-      exam ? n.test + " заданий · порог 80%" : "Примеры и пропуски",
+      exam
+        ? examSize +
+          " " +
+          plural(examSize, ["задание", "задания", "заданий"]) +
+          " · порог 80%"
+        : "Примеры и пропуски",
       "book",
       "mint",
     ],
@@ -131,17 +138,19 @@ function taskTitles(i) {
     ["Слух и чтение", "Смысл и детали", "headphones", "lilac"],
     [
       exam ? "Задание недели" : "Твой ответ",
-      "Текст от " + essayPlan(i).min + " слов и речь",
+      writing.tests
+        ? "Пробник · четыре части"
+        : "Текст от " +
+          writing.min +
+          " " +
+          plural(writing.min, ["слова", "слов", "слов"]) +
+          " и речь",
       "messages",
       "sky",
     ],
   ];
 }
-const duration = (i, j) => {
-  const m = Math.round(state.hours * 10),
-    v = [0.22, 0.28, 0.22].map((p) => Math.round(m * p));
-  return j === 3 ? m - v.reduce((a, b) => a + b, 0) : v[j];
-};
+const duration = (i, j) => blockMinutes(i, state.hours)[j];
 function currentPart(i) {
   return route.find((j) => state.done[i * 4 + j] == null) ?? route[0];
 }
@@ -561,7 +570,7 @@ function statsPage() {
      : "<p>Внеси оценки пробника по четырём навыкам. Прохождение уроков само по себе не подтверждает уровень.</p>"
  }
  <div class="line wrap">${action("score", "Записать баллы", "", "secondary")}${action("exam", "Пробники", "arrow-right", "link")}</div></section></div>
- <div class="stack"><section class="box"><h2>Повторение</h2><p>На сегодня · ${reviewDue().length} карточек</p><p class="note">Закреплёнными считаем слова с тремя успешными повторениями в разные дни. Интервалы — 1, 3, 7, 14, 30, 60 и 90 дней. Ошибки возвращаются в очередь сразу.</p>${action("due", "Повторить слова", "arrow-right", "secondary")}</section>
+ <div class="stack"><section class="box"><h2>Повторение</h2><p>На сегодня · ${reviewDue().length} ${plural(reviewDue().length, ["карточка", "карточки", "карточек"])}</p><p class="note">Закреплёнными считаем слова с тремя успешными повторениями в разные дни. Интервалы — 1, 3, 7, 14, 30, 60 и 90 дней. Ошибки возвращаются в очередь сразу.</p>${action("due", "Повторить слова", "arrow-right", "secondary")}</section>
  <section class="box"><h2>Этапы программы</h2>${[
    [0, 8, "A1"],
    [8, 20, "A2"],
