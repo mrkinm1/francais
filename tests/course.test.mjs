@@ -68,7 +68,16 @@ test("repetition ignores same-day repeats, retries mistakes", () => {
   assert.equal(normalize("  ÇA va ? "), "ça va");
 });
 
-const pathCode = ["voices", "path", "daily", "study"]
+const pathCode = [
+  "voices",
+  "path",
+  "daily",
+  "lexique",
+  "context",
+  "year",
+  "workshop",
+  "study",
+]
   .map((x) => read("public/" + x + ".js", "utf8"))
   .join("\n")
   .split("function tracking(")[0];
@@ -199,4 +208,88 @@ test("daily dictation grows only by explicit choices and rotates five-card batch
   delete s.dailies;
   assert(validate(s));
   assert.equal(upcoming(s).length, 5);
+});
+
+const year = Function(
+  code +
+    "\n" +
+    pathCode +
+    "\nreturn {range,syllabus,sessionWords,workload,unseen,firstCheck,quizKeys,framesFor,resolveWork,notebook,transfer,essayPlan,essayCheck,contexts,scenes,essayBrief,weeklyBriefs}",
+)();
+test("a full new active curriculum with 42 notebook items and 260 input contexts", () => {
+  const { syllabus, notebook, scenes, contexts, transfer, sessionWords } = year;
+  assert.equal(syllabus.length, 312);
+  assert.equal(new Set(notebook.map((t) => t.fr)).size, 42);
+  assert(notebook.some((t) => t.fr === "la fatigue"));
+  assert(notebook.some((t) => t.fr === "un poisson"));
+  assert.equal(new Set(contexts.map((t) => t[0])).size, 260);
+  assert.equal(transfer.length, 52);
+  assert.equal(new Set(year.weeklyBriefs).size, 52);
+  assert.equal(new Set(syllabus.map((u) => year.essayBrief(u.i))).size, 312);
+  for (const u of syllabus) assert(year.essayBrief(u.i)?.length > 60);
+  assert.equal(new Set(year.unseen.map((row) => row[0])).size, 52);
+  for (const row of year.unseen)
+    assert(row.length === 3 && row.every((s) => s.length > 9));
+  const vocabulary = new Set(notebook.map((x) => normalize(x.fr)));
+  for (const { i, w, d, title } of syllabus) {
+    assert.equal(scenes[w].length, 6);
+    assert(title && title.length > 5);
+    if (d === 5) continue;
+    const list = sessionWords(i, fresh());
+    assert(list.length >= 12 && list.length <= 16);
+    for (const x of list) {
+      assert(!vocabulary.has(normalize(x.fr)), x.fr);
+      vocabulary.add(normalize(x.fr));
+      assert(x.fr && x.ru && x.id);
+      if (x.source)
+        assert(
+          x.source.fu &&
+            x.source.ruu &&
+            /^\d+$/.test(x.source.fi) &&
+            /^\d+$/.test(x.source.ri),
+        );
+    }
+  }
+  assert(vocabulary.size > 3200);
+});
+test("all written tasks resolve to taught content, scores validate at light and intensive loads", () => {
+  const { syllabus, quizKeys, framesFor, resolveWork, essayPlan, essayCheck } =
+    year;
+  for (const hours of [5, 11, 13, 25]) {
+    const state = { ...fresh(), hours };
+    for (const { i, d } of syllabus) {
+      for (const x of framesFor(i))
+        assert.equal(x.hole.replace("___", x.answer), x.fr);
+      for (const j of [1, 0, 2]) {
+        const keys = quizKeys(i, j, state);
+        assert(keys.length > 1 && keys.length === new Set(keys).size);
+        for (const k of keys) {
+          const item = resolveWork(i, k);
+          assert(item.fr && item.ru);
+          if ("gh".includes(k[0]))
+            assert.equal(item.hole.replace("___", item.answer), item.fr);
+        }
+        state.rounds = { [i * 4 + j]: { keys, marks: keys.map(() => 0) } };
+        assert(validate(state));
+      }
+      if (essayPlan(i, hours).full) assert.equal(essayPlan(i, hours).min, 250);
+    }
+  }
+  assert(year.workload(13).review > year.workload(11).review);
+  assert(year.workload(13).drills > year.workload(11).drills);
+  assert(year.workload(13).listen > year.workload(11).listen);
+});
+test("previous v1 course progress remains readable and unconfirmed words stay out of daily dictation", () => {
+  const s = fresh();
+  for (const k of ["rounds", "observations", "firstPass", "paper"]) delete s[k];
+  for (let j = 0; j < 20; j++) s.done[j] = today();
+  assert(validate(s));
+  assert.equal(cursor(s), 5);
+  for (const item of year.notebook) grade(s, item.id, true);
+  assert.deepEqual(dailyIds(s, today()), []);
+  const word = year.syllabus[6].words[0];
+  s.bank[word.id] = today();
+  assert.deepEqual(dailyIds(s, today()), [word.id]);
+  s.rounds = { 21: { keys: ["not-a-key"], marks: [0] } };
+  assert(!validate(s));
 });

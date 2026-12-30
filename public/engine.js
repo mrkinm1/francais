@@ -37,6 +37,10 @@ const fresh = () => ({
   bank: {},
   dailies: {},
   drafts: {},
+  rounds: {},
+  firstPass: {},
+  paper: {},
+  observations: {},
   marks: [],
   skills: {},
   custom: [],
@@ -161,6 +165,47 @@ function validate(s) {
   if (
     ![s.custom, s.marks, s.exams].every(Array.isArray) ||
     ![s.done, s.logs, s.reviews, s.test, s.drafts].every(obj)
+  )
+    return false;
+  const mapOf = (o, test) =>
+    o === undefined ||
+    (obj(o) && Object.entries(o).every(([k, v]) => test(k, v)));
+  const block = (k) => /^(0|[1-9]\d{0,3})$/.test(k) && +k < TOTAL * 4;
+  if (
+    !mapOf(s.paper, (k, v) => validId(k) && [1, 2].includes(v)) ||
+    !mapOf(
+      s.observations,
+      (k, v) =>
+        block(k) && +k < TOTAL && typeof v === "string" && v.length <= 900,
+    ) ||
+    !mapOf(
+      s.firstPass,
+      (k, v) =>
+        block(k) &&
+        Array.isArray(v) &&
+        v.length === 2 &&
+        Number.isInteger(v[0]) &&
+        Number.isInteger(v[1]) &&
+        v[0] >= 0 &&
+        v[0] <= v[1] &&
+        v[1] >= 1 &&
+        v[1] <= 100,
+    ) ||
+    !mapOf(
+      s.rounds,
+      (k, r) =>
+        block(k) &&
+        obj(r) &&
+        Array.isArray(r.keys) &&
+        Array.isArray(r.marks) &&
+        r.keys.length > 0 &&
+        r.keys.length <= 100 &&
+        r.keys.length === r.marks.length &&
+        r.keys.every(
+          (x) => typeof x === "string" && /^[vrsgh][\du-]{1,24}$/.test(x),
+        ) &&
+        r.marks.every((x) => [0, 1, -1, 2].includes(x)),
+    )
   )
     return false;
   const knownDay = (n) => Number.isInteger(n) && n >= 18262 && n <= 50000;

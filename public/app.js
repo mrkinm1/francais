@@ -78,14 +78,6 @@ const levelFor = (w) =>
   lessons[w].level === "Экзамен" ? "B2" : lessons[w].level;
 const wNow = () => Math.min(51, Math.floor(cursor(state) / 6));
 const lNow = () => Math.min(311, cursor(state));
-const topics = [
-  "Знакомство",
-  "Расскажи о себе",
-  "Как звучит французский",
-  "Где ты живёшь?",
-  "Первая беседа",
-  "Проверка знакомства",
-];
 const phases = [
   "Слова и контекст",
   "Грамматика",
@@ -94,20 +86,13 @@ const phases = [
   "Разговор",
   "Итоги недели",
 ];
-const lessonTitle = (i) =>
-  topics[i] ||
-  (i % 6 === 5
-    ? "Проверка · " + lessons[Math.floor(i / 6)].title
-    : lessons[Math.floor(i / 6)].title);
+const lessonTitle = (i) => syllabus[i].title;
 const lessonSub = (i) =>
-  [
-    "Приветствия и знакомство",
-    "Личные местоимения и глагол être",
-    "Алфавит и правила чтения",
-    "Города, страны и предлоги",
-    "Вопросы и короткие ответы",
-    "Рассказ о себе без подсказок",
-  ][i] || phases[i % 6] + " · " + lessons[Math.floor(i / 6)].section;
+  i === 5
+    ? "Твоя тетрадь · глаголы и артикли"
+    : i % 6 === 5
+      ? "Контрольная · " + lessons[Math.floor(i / 6)].title
+      : lessons[Math.floor(i / 6)].title + " · " + phases[i % 6];
 let page = "home",
   week = wNow(),
   focusLesson = lNow(),
@@ -118,45 +103,45 @@ let page = "home",
   pop = null,
   activeAudio,
   utterance;
-const taskTitles = (i) => [
-  [
-    assignment(i).grammar,
-    i % 6 === 5 ? "Тест" : "Объяснение и тренировка",
-    "book",
-    "mint",
-  ],
-  [
-    i % 6 === 5
-      ? "Повторение недели"
-      : i % 6 >= 3
-        ? "Вспомним слова"
-        : "Слова и фразы",
-    (i % 6 === 5 ? 10 : sessionWords(i).length) +
-      " " +
-      plural(i % 6 === 5 ? 10 : sessionWords(i).length, [
-        "карточка",
-        "карточки",
-        "карточек",
-      ]),
-    "cards",
-    "sand",
-  ],
-  ["Понимание на слух", "Аудирование", "headphones", "lilac"],
-  [
-    i === 0
-      ? "Знакомство по ролям"
-      : i % 6 === 5
-        ? "Задание недели"
-        : "Твоя очередь",
-    "Речь и письмо",
-    "messages",
-    "sky",
-  ],
-];
-const duration = (i, j) =>
-  Math.round(
-    ((i % 6 === 5 ? [40, 30, 30, 60] : [25, 20, 25, 30])[j] * state.hours) / 11,
-  );
+function taskTitles(i) {
+  const exam = i % 6 === 5,
+    n = workload(state.hours),
+    size = sessionWords(i).length;
+  return [
+    [
+      exam ? "Контрольная без подсказок" : "Грамматика в контексте",
+      exam ? n.test + " заданий · порог 80%" : "Примеры и пропуски",
+      "book",
+      "mint",
+    ],
+    [
+      i === 5 ? "Твоя тетрадь" : exam ? "Вспомни за неделю" : "Вспомни и выучи",
+      i === 5
+        ? Math.min(n.review, 18) + " из 42 слов"
+        : exam
+          ? "Ошибки в приоритете"
+          : size -
+            1 +
+            " " +
+            plural(size - 1, ["слово", "слова", "слов"]) +
+            " и фраза дня",
+      "cards",
+      "sand",
+    ],
+    ["Слух и чтение", "Смысл и детали", "headphones", "lilac"],
+    [
+      exam ? "Задание недели" : "Твой ответ",
+      "Текст от " + essayPlan(i).min + " слов и речь",
+      "messages",
+      "sky",
+    ],
+  ];
+}
+const duration = (i, j) => {
+  const m = Math.round(state.hours * 10),
+    v = [0.22, 0.28, 0.22].map((p) => Math.round(m * p));
+  return j === 3 ? m - v.reduce((a, b) => a + b, 0) : v[j];
+};
 function currentPart(i) {
   return route.find((j) => state.done[i * 4 + j] == null) ?? route[0];
 }
@@ -233,10 +218,9 @@ function dashboard() {
  <h2>${p.status === 4 ? "Программа пройдена" : lessonTitle(i)}</h2><p>${p.status === 4 ? "Проверь себя на пробном экзамене" : lessonSub(i)}</p>
  <div class="heroFoot">${p.status === 4 ? action("exam", "К экзаменам", "arrow-right") : action("task:" + i + ":" + j, done ? "Продолжить" : "Начать урок", "arrow-right")}<span>${ico("clock", 18)} ${duration(i, j)} мин</span></div></div></section>
  <div class="columns"><div>
- ${dayPanel()}
- <section class="box todayPlan mt"><div class="between"><h2>План на сегодня</h2><span class="subcount">${done} из 4</span></div>${taskList(i)}
+ <section class="box todayPlan"><div class="between"><h2>План на сегодня</h2><span class="subcount">${done} из 4</span></div>${taskList(i)}
  <div class="between foot"><span>${ico("clock", 17)} ${mins(range(4).reduce((sum, k) => sum + duration(i, k), 0))} всего</span>${action("go:plan", "Вся программа", "arrow-right", "link")}</div></section>
- ${reviewDue().length ? `<section class="box mt between"><b>К повторению · ${reviewDue().length}</b>${action("due", "Повторить", "cards", "secondary")}</section>` : ""}</div>
+ <div class="mt">${dayPanel()}</div>${reviewDue().length ? `<section class="box mt between"><b>К повторению · ${reviewDue().length}</b>${action("due", "Повторить", "cards", "secondary")}</section>` : ""}</div>
  <div class="stack"><section class="box"><div class="between"><h2>Темп обучения</h2>${iconBtn("go:stats", "arrow-up-right", "Открыть статистику")}</div>${headerPace(p)}${p.status >= 2 ? `<p class="note">${p.tip}</p>` : ""}${activity()}</section>
  <section class="box phrase"><div class="between"><h3>${dayWord.fr.includes(" ") ? "Фраза" : "Слово"} дня</h3>${iconBtn("mark:" + dayWord.id, state.marks.includes(dayWord.id) ? "bookmark-filled" : "bookmark", "Сохранить фразу")}</div>
  <div class="line"><strong lang="fr">${esc(dayWord.fr)}</strong>${sound(dayWord.fr)}</div><p>${esc(dayWord.ru)}</p></section></div></div>`
@@ -248,11 +232,11 @@ function program() {
   return (
     pageTop("Программа", "52 недели · от первого диалога до B2") +
     `<div class="between controls">${iconBtn("week:" + Math.max(0, week - 1), "chevron-left", "Прошлая неделя", "bordered")}<select id="week" aria-label="Выбери неделю">${lessons.map((a, k) => `<option value="${k}" ${k === week ? "selected" : ""}>${k + 1} · ${a.level} · ${a.title}</option>`).join("")}</select>${iconBtn("week:" + Math.min(51, week + 1), "chevron-right", "Следующая неделя", "bordered")}${action("week:" + wNow(), "К текущей", "", "link")}</div>
- <div class="columns"><section class="box"><div class="meta"><span class="level">${l.level}</span>Неделя ${week + 1} · ${dateText(lessonDate(state, start))}</div><h2 class="mt">${l.title}</h2><p>${l.goal}</p>
+ <div class="columns"><section class="box"><div class="meta"><span class="level">${l.level}</span>Неделя ${week + 1} · ${dateText(lessonDate(state, start))}</div><h2 class="mt">${l.title}</h2><p>${l.goal}</p><small>${range(5).reduce((n, k) => n + sessionWords(start + k).length, 0)} слов и выражений · пять тем и контрольная</small>
  ${range(6)
    .map((j) => {
      const n = start + j;
-     return `<button class="row" data-action="lesson:${n}"><span class="tile ${parts(state, n) === 4 ? "mint" : n === lNow() ? "sand" : "grey"}">${parts(state, n) === 4 ? ico("check") : n + 1}</span><span class="grow"><b>${topics[n] || phases[j]}</b><small>${dateText(lessonDate(state, n))} · ${mins(range(4).reduce((s, k) => s + duration(n, k), 0))}</small></span><small>${parts(state, n)}/4</small>${ico("chevron-right", 17)}</button>`;
+     return `<button class="row" data-action="lesson:${n}"><span class="tile ${parts(state, n) === 4 ? "mint" : n === lNow() ? "sand" : "grey"}">${parts(state, n) === 4 ? ico("check") : n + 1}</span><span class="grow"><b>${lessonTitle(n)}</b><small>${dateText(lessonDate(state, n))} · ${mins(range(4).reduce((s, k) => s + duration(n, k), 0))}</small></span><small>${parts(state, n)}/4</small>${ico("chevron-right", 17)}</button>`;
    })
    .join("")}<small>Седьмой день — отдых или повторение.</small></section>
  <div class="stack"><section class="box"><h2>Материалы недели</h2>${links(week === 0 ? ["hello", "phon", "easy", "course", "ling"] : l.refs)}</section>
@@ -392,7 +376,7 @@ window.speechSynthesis?.addEventListener?.("voiceschanged", () => {
 window.speechSynthesis?.getVoices();
 
 function wordItem(w) {
-  return `<div class="row">${sound(w.fr)}<div class="grow"><b lang="fr">${esc(w.fr)}</b><small>${esc(w.ru)}</small></div>${state.reviews[w.id]?.wrong ? tag(2, "Ошибка") : state.reviews[w.id]?.level >= 3 ? tag(1, "Знаю") : ""}${iconBtn("mark:" + w.id, state.marks.includes(w.id) ? "bookmark-filled" : "bookmark", "В избранное · " + w.fr)}${w.level === "Мои" ? iconBtn("delete:" + w.id, "trash", "Удалить слово") : ""}</div>`;
+  return `<div class="row">${sound(w.fr)}<div class="grow"><b lang="fr">${esc(w.fr)}</b><small>${esc(w.ru)}</small>${creditSource(w)}${page === "words" && filter !== "Для диктанта" && !modal.open ? bankOffer(w) : ""}</div>${state.reviews[w.id]?.wrong ? tag(2, "Ошибка") : state.reviews[w.id]?.level >= 3 ? tag(1, "Знаю") : ""}${iconBtn("mark:" + w.id, state.marks.includes(w.id) ? "bookmark-filled" : "bookmark", "В избранное · " + w.fr)}${w.level === "Мои" ? iconBtn("delete:" + w.id, "trash", "Удалить слово") : ""}</div>`;
 }
 function dictionary() {
   return (
@@ -406,7 +390,7 @@ function dictionary() {
     `
  <section class="box"><div class="line controls"><label class="search">${ico("search")}<input type="search" id="search" value="${esc(term)}" placeholder="Поиск на двух языках" aria-label="Поиск по словарю"></label>
  ${action("newword", "Добавить", "plus", "secondary")}</div>
- <div class="tabs">${["", "Новые слова", "Для диктанта", "Актуальные", "Записи", "Избранное", "Ошибки", "Мои", "A1", "A2", "B1", "B2", "Экзамен"].map((f, i) => action("filter:" + f, f || "Все слова", "", "tab " + (filter === f ? "on" : ""))).join("")}</div>
+ <div class="tabs">${["", "Тетрадь", "Новые слова", "Для диктанта", "Актуальные", "Записи", "Избранное", "Ошибки", "Мои", "A1", "A2", "B1", "B2", "Экзамен"].map((f, i) => action("filter:" + f, f || "Все слова", "", "tab " + (filter === f ? "on" : ""))).join("")}</div>
  <div id="results"></div></section>`
   );
 }
@@ -415,15 +399,18 @@ function filtered() {
   const list =
     filter === "Для диктанта"
       ? admitted(state)
-      : filter === "Новые слова"
-        ? upcoming(state)
-        : allWords();
+      : filter === "Тетрадь"
+        ? notebook
+        : filter === "Новые слова"
+          ? upcoming(state)
+          : allWords();
   return list
     .filter(
       (a) =>
         !filter ||
         filter === "Для диктанта" ||
         filter === "Новые слова" ||
+        filter === "Тетрадь" ||
         filter === a.level ||
         (filter === "Записи" && isRecording(a.fr)) ||
         (filter === "Избранное" && state.marks.includes(a.id)) ||
@@ -445,9 +432,11 @@ function wordResults() {
   }
   let items = filtered();
   const dailyButton =
-    filter === "Для диктанта"
-      ? action("daily", "Диктант дня", "headphones", "secondary")
-      : "";
+    filter === "Тетрадь"
+      ? paperPanel()
+      : filter === "Для диктанта"
+        ? action("daily", "Диктант дня", "headphones", "secondary")
+        : "";
   $("#results").innerHTML = items.length
     ? dailyButton +
       `<div class="between"><small>Найдено · ${items.length}</small>${action("selected", "Тренировать", "player-play", "link")}</div>` +
@@ -558,7 +547,7 @@ function statsPage() {
  <div class="columns"><div class="stack"><section class="box"><div class="between"><h2>Минуты за неделю</h2>${iconBtn("time", "plus", "Учесть занятие вручную", "bordered")}</div>
  <div class="chart">${graph.map((m, k) => `<div><small>${m}</small><div><i style="height:${(m / peak) * 100}%"></i></div><small>${"Пн Вт Ср Чт Пт Сб Вс".split(" ")[k]}</small></div>`).join("")}</div>
  <p class="note">Засчитывается активное время в уроках и тренировках. Время внешних видео или занятий с преподавателем добавь вручную.</p>${action("time", "Учесть время", "plus", "link")}</section>
- ${dailyReport()}${skillReport()}<section class="box"><h2>Результаты DELF B2</h2>
+ ${learningReport()}${dailyReport()}${skillReport()}<section class="box"><h2>Результаты DELF B2</h2>
  ${
    state.exams.length
      ? state.exams
@@ -648,14 +637,14 @@ function settings() {
     `<div class="between"><b>Профиль</b>${action("syncView", "Синхронизация", "refresh", "link")}</div><form id="prefs"><label>Имя<input name="name" maxlength="30" value="${esc(state.name)}" required></label>
  <div class="two"><label>Начало курса<input name="start" type="date" min="2020-01-01" max="${iso(today())}" value="${iso(state.start)}" required></label>
  <label>Часов в неделю<input type="number" name="hours" min="5" max="25" value="${state.hours}" required></label></div>
- <label>Голос для фраз без записи<select id="voiceChoice" name="voice">${voiceOptions()}</select></label><p class="note">Зелёный динамик — запись диктора. Остальные фразы читает устройство. Голос выбирается отдельно на каждом устройстве.</p><div class="line"><span>Пример синтеза</span>${sound("Bonjour, bienvenue à Paris !")}</div><label>Скорость синтеза<select name="speed">${[0.7, 0.87, 1].map((n) => `<option ${n === state.speed ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+ <p class="note" id="loadHint">${loadHint(state.hours)}</p><label>Голос для фраз без записи<select id="voiceChoice" name="voice">${voiceOptions()}</select></label><p class="note">Зелёный динамик — запись диктора. Остальные фразы читает устройство. Голос выбирается отдельно на каждом устройстве.</p><div class="line"><span>Пример синтеза</span>${sound("Bonjour, bienvenue à Paris !")}</div><label>Скорость синтеза<select name="speed">${[0.7, 0.87, 1].map((n) => `<option ${n === state.speed ? "selected" : ""}>${n}</option>`).join("")}</select></label>
  <label class="line"><input type="checkbox" name="dark" ${state.theme === "dark" ? "checked" : ""}>Тёмная тема</label>
  <button class="primary">Сохранить</button></form>
  <hr><section id="syncbox">${syncUI()}</section><hr><h3>Резервная копия</h3><p class="note">Сохрани дополнительную копию данных в файл. В ней нет кода синхронизации. Загрузка заменяет текущий прогресс.</p>
  <div class="line wrap">${action("backup", "Скачать", "download", "secondary")}${action("restore", "Загрузить", "upload", "secondary")}<input hidden type="file" id="import" accept=".json,application/json"></div>
  <details><summary>Как заниматься на iPhone?</summary><p>Открой адрес сайта в Safari, нажми «Поделиться» и «На экран Домой». Запусти с иконки при подключении к сети. Записи доступны офлайн. Для остальных фраз нужен французский голос устройства. Ссылки на внешние уроки требуют интернета.</p></details>
  <details><summary>Прогресс и первый урок</summary><p>Можно заново пройти знакомство. Другие уроки, словарь и заметки сохранятся.</p>${action("reset1", "Снять зачёт урока 1", "", "secondary")}</details>
- <details id="credits"><summary>Авторы озвучки</summary><div id="sources"></div></details>`,
+ <details id="credits"><summary>Авторы записей и примеров</summary><div id="sources"></div></details>`,
   );
 }
 function credits() {
@@ -664,6 +653,11 @@ function credits() {
   const cc = link("https://creativecommons.org/licenses/by/3.0/", "CC BY 3.0");
   const intro = `<p>Аудиофрагменты обрезаны по границам слов, очищены от низкочастотного шума, выровнены по уровню и преобразованы в MP3. Лицензия каждого фрагмента указана рядом с ним.</p><p>Français interactif · COERLL и Tex’s French Grammar · Department of French and Italian, Liberal Arts Instructional Technology Services, University of Texas at Austin. ${cc}</p>`;
   return (
+    "<h3>Примеры Tatoeba</h3>" +
+    baseWords
+      .filter((w) => w.source)
+      .map((w) => `<p>${esc(w.fr)} · ${esc(w.ru)}${creditSource(w)}</p>`)
+      .join("") +
     intro +
     [...recordings]
       .map(([t, [, kind, a, b, l]]) => {

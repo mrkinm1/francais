@@ -1722,3 +1722,118 @@ dialog #toast.visible {
 #dictationForm input {
   text-align: center;
 }
+
+/* Active recall */
+.wordStudy {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.wordStudy .row {
+  border: 0;
+  padding: 4px 0;
+}
+.wordStudy .bankOffer {
+  padding: 5px 0;
+  font-size: 14px;
+  min-height: 36px;
+}
+.credit {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.credit a {
+  color: var(--accent);
+}
+.recallArea h2 {
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.recallArea form {
+  margin: 18px 0 0;
+}
+.recallArea input {
+  font-size: 19px;
+}
+.recallArea .primary {
+  width: 100%;
+}
+.recallArea .hear button {
+  width: 52px;
+  height: 52px;
+}
+.recallArea .hear svg {
+  width: 28px;
+  height: 28px;
+}
+.recallArea:has(input:disabled) > .link {
+  display: none;
+}
+.recallArea .advice p,
+.recallArea .advice .row {
+  margin: 6px 0;
+  padding: 0;
+  border: none;
+}
+.warmResume {
+  margin: 16px 0;
+  background: var(--soft);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+#workEssay .letters {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+#workEssay #clockRead {
+  font-variant-numeric: tabular-nums;
+  font-weight: bold;
+}
+#workEssay .rubric {
+  flex-shrink: 0;
+}
+#workEssay #reviewDraft .line {
+  align-items: baseline;
+}
+#workEssay textarea {
+  resize: vertical;
+  min-height: 132px;
+}
+#workEssay audio {
+  max-width: 100%;
+}
+#workEssay .advice p {
+  margin: 6px 0 10px;
+}
+#listeningNote {
+  margin-bottom: 10px;
+}
+.inner .letters {
+  grid-template-columns: repeat(auto-fit, minmax(34px, 1fr));
+}
+@media (min-width: 380px) {
+  .inner .letters {
+    grid-template-columns: repeat(8, 1fr);
+  }
+}
+@media (max-width: 500px) {
+  .inner .letters button {
+    min-width: 0;
+  }
+  .wordStudy .row {
+    gap: 6px;
+  }
+  .wordStudy .row .audio {
+    flex-shrink: 0;
+  }
+  .inner .grow {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}

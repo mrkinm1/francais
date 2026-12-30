@@ -71,6 +71,8 @@ try {
         state.hours = 12;
         delete state.bank;
         delete state.dailies;
+        for (const k of ["firstPass", "rounds", "paper", "observations"])
+          delete state[k];
         state.introduction = true;
         for (let j = 0; j <= 4; j++) state.done[j] = today();
         state.marks = ["0-3"];
@@ -120,6 +122,10 @@ try {
   await phone.evaluate(() => {
     state.bank = { "0-14": today(), "0-15": today(), "1-6": 0 };
     state.dailies = { [today()]: { ids: ["0-14", "0-15"], marks: [-1, 1] } };
+    state.rounds = { 21: { keys: ["r2-5", "r0-14"], marks: [-1, 0] } };
+    state.firstPass = { 17: [7, 8] };
+    state.paper = { "2-5": 2 };
+    state.observations = { 1: "Notes du téléphone" };
     state.done[5] = today();
     state.drafts["1"] = "Salut";
     log().seconds += 100;
@@ -130,6 +136,10 @@ try {
   await pc.evaluate(async () => {
     state.bank = { "0-14": today(), "0-15": today(), "1-6": today() };
     state.dailies = { [today()]: { ids: ["0-15", "0-14"], marks: [0, -1] } };
+    state.rounds = { 21: { keys: ["r2-5", "r0-14"], marks: [0, 1] } };
+    state.firstPass = { 16: [4, 6] };
+    state.paper = { "0-14": 1 };
+    state.observations = { 4: "Notes du PC" };
     state.done[6] = today();
     state.drafts["1"] = "Bonjour";
     log().seconds += 5;
@@ -142,6 +152,19 @@ try {
   await pc.evaluate(() => syncNow());
   for (const p of [phone, pc]) {
     assert.equal(await p.evaluate(() => parts(state, 1)), 3);
+    assert.deepEqual(await p.evaluate(() => state.rounds[21].marks), [-1, 1]);
+    assert.deepEqual(
+      await p.evaluate(() => [state.firstPass[17], state.firstPass[16]]),
+      [
+        [7, 8],
+        [4, 6],
+      ],
+    );
+    assert.equal(await p.evaluate(() => Object.keys(state.paper).length), 2);
+    assert.equal(
+      await p.evaluate(() => Object.keys(state.observations).length),
+      2,
+    );
     assert.equal(await p.evaluate(() => admitted(state).length), 3);
     assert.equal(await p.evaluate(() => dailyCount(state.dailies[today()])), 1);
     assert.equal(await p.evaluate(() => seconds(today())), 345);

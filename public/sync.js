@@ -58,6 +58,27 @@ function mergeState(base, l, r) {
   out.drafts = combineMap(base.drafts, l.drafts, r.drafts, (x, y) =>
     x === y ? x : [x, y].filter(Boolean).join("\n\n— Другой вариант —\n\n"),
   );
+  out.observations = combineMap(
+    base.observations,
+    l.observations,
+    r.observations,
+  );
+  out.firstPass = combineMap(base.firstPass, l.firstPass, r.firstPass);
+  out.paper = combineMap(base.paper, l.paper, r.paper);
+  out.rounds = combineMap(base.rounds, l.rounds, r.rounds, (x, y) => {
+    if (!x || !y) return undefined;
+    if (!equal(x.keys, y.keys))
+      return x.marks.filter(Boolean).length >= y.marks.filter(Boolean).length
+        ? x
+        : y;
+    return {
+      keys: x.keys,
+      marks: x.marks.map((a, i) => {
+        const b = y.marks[i];
+        return !a || !b || a === b ? a || b : 2;
+      }),
+    };
+  });
   out.test = combineMap(base.test, l.test, r.test);
   out.bank = combineMap(base.bank, l.bank, r.bank, (a, b) =>
     Math.max(a || 0, b || 0),

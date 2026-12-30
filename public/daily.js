@@ -76,9 +76,32 @@ function buildDeck(words) {
 }
 let deckCache;
 const deck = () => (deckCache ??= buildDeck(baseWords));
-const admitted = (s) => deck().filter((w) => s.bank?.[w.id] > 0);
-const studying = (s) => deck().filter((w) => s.bank?.[w.id] === 0);
+const bankCards = (s) =>
+  Object.keys(s.bank || {})
+    .map((id) => courseIndex.get(id))
+    .filter(Boolean);
+const admitted = (s) => bankCards(s).filter((w) => s.bank[w.id] > 0);
+const studying = (s) => bankCards(s).filter((w) => s.bank[w.id] === 0);
+function deckLabel(group) {
+  if (!group.length) return -1;
+  return firstFifteen.has(group[0].id)
+    ? Math.floor(deck().indexOf(group[0]) / 5)
+    : -2;
+}
 function upcoming(s) {
+  const pos = cursor(s);
+  if (pos >= 5) {
+    const first = pos === 5 ? 6 : Math.min(TOTAL - 2, pos);
+    const order = [...syllabus.slice(first), ...syllabus.slice(0, first)];
+    for (const u of order) {
+      if (u.d === 5) continue;
+      const next = u.words.filter(
+        (w) => s.bank?.[w.id] == null && !s.reviews[w.id] && !paperKey(w),
+      );
+      if (next.length) return next.slice(0, 5);
+    }
+    return [];
+  }
   const words = deck(),
     start = words.findIndex((w) => s.bank?.[w.id] == null);
   if (start === -1) return [];
@@ -160,9 +183,9 @@ function dayPanel() {
         ? `Обязательно · ${Math.min(count, dailySize)} из ${count} в списке`
         : "Сначала добавь слова из карточек";
   const group = upcoming(state),
-    block = group.length ? Math.floor(deck().indexOf(group[0]) / 5) : -1;
+    block = deckLabel(group);
   return `<section class="box dailyPanel">
- <button class="row" data-action="newDeck">${tile("cards", "sand")}<span class="grow"><b>Новые слова</b><small>${block < 0 ? "Повторить карточки" : (startingSets[block]?.[0] || "Подборка " + (block + 1)) + " · " + group.length + " " + plural(group.length, ["карточка", "карточки", "карточек"])}</small></span>${ico("chevron-right", 18)}</button>
+ <button class="row" data-action="newDeck">${tile("cards", "sand")}<span class="grow"><b>Новые слова</b><small>${block === -1 ? "Повторить карточки" : (startingSets[block]?.[0] || "Лексика курса") + " · " + group.length + " " + plural(group.length, ["карточка", "карточки", "карточек"])}</small></span>${ico("chevron-right", 18)}</button>
  <button class="row" data-action="daily">${tile(done ? "circle-check" : "headphones", done ? "mint" : "sky")}<span class="grow"><b>${title}</b><small>${note}</small></span>${ico("chevron-right", 18)}</button></section>`;
 }
 function dailyReport() {
@@ -185,9 +208,9 @@ function newDeckView() {
   const next = upcoming(state),
     pending = studying(state),
     count = admitted(state).length;
-  const block = next.length ? Math.floor(deck().indexOf(next[0]) / 5) : -1;
+  const block = deckLabel(next);
   const [title, pattern, tip] = startingSets[block] || [
-    "Подборка " + (block + 1),
+    "Слова по программе",
     "Лексика курса",
     "Послушай запись, повтори вслух и попробуй вспомнить перевод.",
   ];
@@ -202,7 +225,7 @@ function newDeckView() {
  <p class="note">После перевода нажми «В диктант» или «Ещё учу». Следующие пять откроются, когда разберёшь эту группу.</p></div>
  <div class="line wrap">${pending.length ? action("learnLater", "Ещё учу · " + pending.length, "refresh", "secondary") : ""}
  ${block >= 0 && block < 3 ? `<small>Первые 15 слов · группа ${block + 1} из 3</small>` : action("firstDeck", "Повторить первые 15 слов", "cards", "link")}</div>
- ${next.map(wordItem).join("")}`;
+ ${next.map(wordItem).join("")}<details><summary>Другие подборки</summary><p>Зелёный динамик означает запись диктора. Серый использует голос устройства. Для диктанта выбирай слова, которые хорошо слышишь.</p>${action("paperDeck", "Из тетради · 42", "book", "secondary")}${action("nativeDeck", "Только дикторы", "volume", "link")}</details>`;
 }
 let newSession = null,
   dailyBack = null,
@@ -256,7 +279,7 @@ function showNewCard() {
     );
   }
   const example = firstFifteen.get(w.id);
-  const group = startingSets[Math.floor(deck().indexOf(w) / 5)];
+  const group = startingSets[deckLabel([w])];
   popup(
     "Новые слова",
     `<div class="between"><b>${group?.[0] || "Повтори вслух"}</b><small>${index + 1} из ${list.length}</small></div>${meter(index + 1, list.length)}
@@ -274,7 +297,7 @@ function decideWord(ready) {
   state.bank ??= {};
   if (!state.bank[w.id]) state.bank[w.id] = ready ? today() : 0;
   log().cards++;
-  if (ready) grade(state, w.id, true);
+  // Adding a card is not a successful retrieval.
   save();
   showNewCard();
 }
@@ -305,7 +328,7 @@ function openDaily() {
     `<h2>${count ? "Пишем на слух" : "Сначала разберём слова"}</h2>
  ${dailyBack ? '<p class="advice">Для завершения урока нужен один диктант за сегодня. После него вернёмся к уроку.</p>' : ""}
  <p>${count ? `Сегодня ${n} ${plural(n, ["задание", "задания", "заданий"])}. Слушай и пиши вместе с артиклем, если он прозвучал. Ошибки повторим в конце.` : "Открой карточки и отправь хотя бы одно знакомое слово в диктант."}</p>
- <p class="note">Только слова, для которых ты выбрал «В диктант». После старта список фиксируется до конца дня.</p>
+ <p class="note">Только слова, для которых ты выбрал «В диктант». Для серого динамика нужен французский голос устройства. После старта список фиксируется до конца дня.</p>
  <div class="line wrap">${count ? action("startDaily", "Начать диктант", "headphones") : ""}
  ${upcoming(state).length ? action("learnNew", "Новые слова", "cards", count ? "secondary" : "primary") : ""}
  ${studying(state).length ? action("learnLater", "Ещё учу", "refresh", "secondary") : ""}</div>`,
@@ -342,7 +365,7 @@ function dailyQuestion() {
      missed.length
        ? "<h3 class='mt'>Исправленные слова</h3>" +
          missed
-           .map((id) => deck().find((x) => x.id === id))
+           .map((id) => courseIndex.get(id))
            .filter(Boolean)
            .map(modelLine)
            .join("")
@@ -352,12 +375,12 @@ function dailyQuestion() {
   }
   const index = nextDailyIndex(run),
     id = run.ids[index],
-    w = deck().find((x) => x.id === id);
+    w = courseIndex.get(id);
   if (!w) {
     // A previous course version may reference a recording no longer available.
     const remaining = run.ids
       .map((id, i) => ({ id, mark: run.marks[i] }))
-      .filter((row) => deck().some((card) => card.id === row.id));
+      .filter((row) => courseIndex.has(row.id));
     if (remaining.length)
       state.dailies[day] = {
         ids: remaining.map((x) => x.id),
@@ -391,12 +414,15 @@ function submitDaily(skip = false) {
     run.marks[index] !== status
   )
     return dailyQuestion();
-  const w = deck().find((x) => x.id === id),
+  const w = courseIndex.get(id),
     raw = $("#inputAnswer").value;
   if (!skip && !normalize(raw))
     return toast("Введи слово или нажми «Не помню».");
   dailyTurn = null;
-  const correct = !skip && normalize(raw.normalize("NFC")) === normalize(w.fr);
+  const correct =
+    !skip &&
+    (normalize(raw.normalize("NFC")) === normalize(w.fr) ||
+      homophones(raw, w.fr));
   run.marks[index] = correct ? (status === 0 ? 1 : 2) : -1;
   grade(state, id, correct, day);
   recordAttempt("spell", correct);
@@ -418,6 +444,14 @@ function dailyAction(key, a) {
   switch (key) {
     case "newDeck":
       return popup("Новые слова", newDeckView());
+    case "paperDeck":
+      return startNew(notebook.filter((x) => !state.bank?.[x.id]).slice(0, 5));
+    case "nativeDeck":
+      return startNew(
+        deck()
+          .filter((x) => state.bank?.[x.id] == null && !paperKey(x))
+          .slice(0, 5),
+      );
     case "learnNew":
       return startNew(upcoming(state));
     case "learnLater":

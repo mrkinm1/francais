@@ -63,78 +63,59 @@ try {
   assert.equal(await p.locator("#results .row").count(), 4);
   assert.equal(await p.evaluate(() => upcoming(state)[0].fr), "un cours");
   await nav("home");
-  const solve = async () => {
-    const n = await p.evaluate(() => exercise.list.length);
-    for (let i = 0; i < n; i++) {
-      await act("option:" + (await p.evaluate(() => exercise.correct)));
-      await act("next");
+  const solve = async (mistake = false) => {
+    await act("workStart");
+    let count = 0;
+    for (;;) {
+      const key = await p.evaluate(() =>
+        work?.accept
+          ? work.phrase
+            ? work.x.fr
+            : work.x.answer || work.x.fr
+          : document.querySelector("#modal [data-action=workNext]")
+            ? "card"
+            : null,
+      );
+      if (!key) break;
+      if (key === "card") {
+        await act("workNext");
+        continue;
+      }
+      if (mistake && count === 0) await act("workSkip");
+      else {
+        assert.equal(await p.locator("#modal .choice").count(), 0);
+        await p.fill("#inputAnswer", key);
+        await click("#recall .primary");
+      }
+      count++;
+      await act("workNext");
+      assert(count < 60);
     }
+    assert(count >= 2);
   };
   const walk = async (i) => {
     await act("task:" + i + ":1");
-    assert.equal(await p.locator(".row button.audio.real").count(), 9);
     await ss("words-day-" + i);
-    await act("translations");
-    assert.equal(await p.locator("#vocabulary small:visible").count(), 0);
-    await act("translations");
-    assert.equal(await p.locator("#vocabulary small:visible").count(), 9);
-    await act("run:cards");
-    for (let j = 0; j < 9; j++) {
-      await act("flip");
-      await act("grade:1");
-      await act("next");
-    }
-    await act("verifyWords");
-    if (i === 0) {
-      await act(
-        "option:" +
-          (await p.evaluate(
-            () => (exercise.correct + 1) % exercise.options.length,
-          )),
+    await solve(!i);
+    if (!i)
+      assert.equal(
+        await p.evaluate(() => state.firstPass[1][1] - state.firstPass[1][0]),
+        1,
       );
-      await act("next");
-      for (let j = 1; j < 9; j++) {
-        await act("option:" + (await p.evaluate(() => exercise.correct)));
-        await act("next");
-      }
-      await act("retryMissed");
-      assert.equal(await p.evaluate(() => exercise.list.length), 1);
-    }
-    await solve();
     await act("finish");
     await close();
     await p.reload();
     assert.equal(await p.evaluate(() => parts(state, cursor(state))), 1);
     await act("task:" + i + ":0");
     await ss("lesson-" + i);
-    const order = await p.evaluate(
-      (i) =>
-        assignment(i)
-          .build.replace(/[.!?]$/, "")
-          .trim()
-          .split(/\s+/)
-          .map((w) => pieces.indexOf(w)),
-      i,
-    );
-    await act("checkLine");
-    assert.equal(await p.locator("#afterPuzzle").isVisible(), false);
-    for (let k of order) await act("piece:" + k);
-    await act("checkLine");
-    await act("run:gap");
-    await ss("test");
-    for (const word of i === 0
-      ? ["m'appelle", "comment", "toi"]
-      : ["suis", "es", "est"]) {
-      await p.fill("#inputAnswer", word);
-      await click("#checkForm .primary");
-      await act("next");
-    }
+    await solve();
     await act("finish");
     await close();
     await act("task:" + i + ":2");
-    await act("run:sound");
     await solve();
-    await act("finish");
+    await p.fill("#listeningNote", "Ключевая деталь");
+    await act("showKey");
+    await act("confirmNote");
     await close();
     await act("task:" + i + ":3");
     if (i === 0) {
@@ -181,20 +162,7 @@ try {
       await act("dailyReturn");
     }
     await ss("draft-" + i);
-    const turns = await p.evaluate((i) => assignment(i).scene.length, i);
-    for (let k = 0; k < turns; k++) {
-      const correctRole = await p.evaluate(
-        (i) => roleOptions.indexOf(assignment(i).scene[roleStep][2]),
-        i,
-      );
-      assert.notEqual(correctRole, -1);
-      if (!k) {
-        await act("role:" + ((correctRole + 1) % 4));
-        assert.match(await p.textContent("#roleResult"), /Это значит/);
-      }
-      assert.equal(await p.locator("#attempt").isVisible(), false);
-      await act("role:" + correctRole);
-    }
+    assert(await p.locator("#workEssay").isVisible());
     await act("compare");
     assert.equal(await p.locator("#reviewDraft").isVisible(), false);
     if (i === 1) {
@@ -207,10 +175,12 @@ try {
     await p.fill(
       "#draft",
       i === 0
-        ? "Salut ! Je m'appelle Marc. Et toi ? Au revoir !"
-        : "Je m’appelle Marc. Je suis étudiant. Tu es étudiant ?",
+        ? "Salut ! Je m’appelle Marc et je suis étudiant à Lyon. Et toi ? Bonne soirée !"
+        : "Je m’appelle Marc. Je suis étudiant à Lyon et j’ai une amie à Paris. Tu es étudiant ?",
     );
     await act("compare");
+    await click("#check0");
+    await click("#check1");
     await click("#self");
     await act("finish");
     await close();
@@ -275,11 +245,7 @@ try {
   await p.selectOption("#week", "51");
   await act("lesson:311");
   await act("task:311:0");
-  await act("run:exam");
-  for (let j = 0; j < 10; j++) {
-    await act("option:" + (await p.evaluate(() => exercise.correct)));
-    await act("next");
-  }
+  await solve();
   await act("finish");
   await close();
   await ctx.setOffline(true);

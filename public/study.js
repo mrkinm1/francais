@@ -105,7 +105,7 @@ const shuffle = (items) => {
   }
   return a;
 };
-const sessionWords = termsOf;
+installYear();
 function sample([fr, ru]) {
   return {
     fr: fr.replace(/[\[\]]/g, ""),
@@ -146,7 +146,7 @@ function examples(i) {
   });
 }
 const modelLine = (x) =>
-  `<div class="row"><div class="grow"><b lang="fr">${esc(x.fr)}</b><small>${esc(x.ru)}</small></div>${sound(x.fr)}${sound(x.fr, true)}</div>`;
+  `<div class="row"><div class="grow"><b lang="fr">${esc(x.fr)}</b><small>${esc(x.ru)}</small>${creditSource(x)}</div>${sound(x.fr)}${sound(x.fr, true)}</div>`;
 let exercise = null,
   taskId = null,
   studyActive = false,
@@ -192,6 +192,7 @@ window.addEventListener("pagehide", () => {
 });
 setInterval(tick, 1000);
 modal.addEventListener("close", () => {
+  work = null;
   resetDailyUI();
   releaseRecording();
   if (modal.contains($("#toast"))) document.body.append($("#toast"));
@@ -223,7 +224,7 @@ function knownWords(i) {
         .slice(0, 10)
     : list;
 }
-function task(i, j) {
+function starterTask(i, j) {
   stopAudio();
   releaseRecording();
   if (needsDaily(i, j)) return requireDaily(i, j);
@@ -405,6 +406,7 @@ function answerRole(n, btn) {
   $("#rehearsal").scrollIntoView({ block: "start" });
 }
 function compareDraft() {
+  if ($("#workEssay")) return reviewEssay();
   const s = normalize($("#draft").value);
   if (!s && !clipUrl)
     return toast("Сначала запиши голос или напиши свой ответ.");
@@ -454,6 +456,7 @@ function finish() {
     return;
   }
   const i = Math.floor(taskId / 4);
+  if ($("#workEssay") && !essayReady()) return;
   if (taskId % 4 === 3 && !$("#self")?.checked)
     return toast("Сначала выполни задание и отметь самопроверку.");
   releaseRecording();
@@ -693,9 +696,14 @@ async function recordVoice() {
       "player-stop",
       "primary",
     );
-    recordTimeout = setTimeout(() => {
-      if (rec.state === "recording") rec.stop();
-    }, 120000);
+    recordTimeout = setTimeout(
+      () => {
+        if (rec.state === "recording") rec.stop();
+      },
+      $("#workEssay")
+        ? (essayPlan(Math.floor(taskId / 4)).talk + 60) * 1000
+        : 120000,
+    );
   } catch {
     stream?.getTracks().forEach((t) => t.stop());
     if (node.isConnected)
@@ -705,8 +713,9 @@ async function recordVoice() {
   }
 }
 function actions(key, a, b, btn) {
+  if (workAction(key, a, b, btn) !== false) return;
   if (dailyAction(key, a) !== false) return;
-  if (key === "intro") return task(0, route[state.introStep ?? 0]);
+  if (key === "intro") return starterTask(0, route[state.introStep ?? 0]);
   if (key === "translations") {
     const hide = !$("#vocabulary small").hidden;
     $$("#vocabulary small").forEach((t) => (t.hidden = hide));
@@ -822,7 +831,7 @@ function actions(key, a, b, btn) {
         8,
       );
   }
-  if (key === "due") train(reviewDue(), "cards", 20, false);
+  if (key === "due") train(reviewDue(), "write", 20, false);
   if (key === "practice") {
     const k = $("#scope").value;
     const list =
@@ -916,7 +925,7 @@ document.addEventListener("click", (e) => {
   const d = btn.dataset;
   if (d.say) return say(d.say, d.slow === "true", btn);
   if (d.char) {
-    let f = $("#inputAnswer") || $("#draft");
+    let f = $("#inputAnswer") || $("#draft") || $("#listeningNote");
     f.setRangeText(d.char, f.selectionStart, f.selectionEnd, "end");
     f.focus();
     f.dispatchEvent(new Event("input", { bubbles: true }));
@@ -928,15 +937,25 @@ document.addEventListener("click", (e) => {
   }
 });
 document.addEventListener("input", (e) => {
+  if (e.target.name === "hours" && $("#loadHint"))
+    $("#loadHint").textContent = loadHint(
+      Math.max(5, Math.min(25, +e.target.value)),
+    );
   if (e.target.id === "search") {
     term = e.target.value;
     limit = 32;
     wordResults();
   }
+  if (e.target.id === "listeningNote") {
+    (state.observations ??= {})[Math.floor(taskId / 4)] = e.target.value;
+    $("#studyKey").hidden = true;
+    save();
+  }
   if (e.target.id === "draft") {
     state.drafts[Math.floor(taskId / 4)] = e.target.value;
     $("#reviewDraft").hidden = true;
     $("#self").checked = false;
+    $$(".rubric").forEach((c) => (c.checked = false));
     countDraft();
     save();
   }
@@ -983,6 +1002,7 @@ document.addEventListener("submit", (e) => {
     id = form.id,
     fd = new FormData(form),
     v = (k) => fd.get(k)?.trim();
+  if (id === "recall") return submitWork(false);
   if (id === "dictationForm") return submitDaily();
   if (id === "checkForm") {
     const w = exercise.list[exercise.index];
